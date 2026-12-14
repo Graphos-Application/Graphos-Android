@@ -27,6 +27,19 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
+    <!-- iOS 상세 화면의 연필(라벨 편집) 버튼에 대응 — 메뉴를 거치지 않고 바로 라벨 편집을 연다. -->
+    <ImageView
+        android:id="@+id/btnEditTags"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="16dp"
+        android:padding="12dp"
+        android:src="@android:drawable/ic_menu_edit"
+        app:tint="#FFFFFF"
+        android:background="#66000000"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/btnMoreMenu" />
+
     <ImageView
         android:id="@+id/btnMoreMenu"
         android:layout_width="48dp"

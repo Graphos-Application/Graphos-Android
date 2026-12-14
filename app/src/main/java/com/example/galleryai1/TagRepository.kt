@@ -148,7 +148,7 @@ object TagRepository {
         val bitmap = TaggingImageLoader.load(context, photoUri)
         if (bitmap == null) {
             // 디코딩 자체가 안 되는 사진(파일 접근 불가 등) — 재시도로 매번 실패하지 않도록 버전만 표시.
-            db.photoAlbumDao().upsert(PhotoAlbumEntity(photoUri, dateAdded, dateModified, existing?.embedding, taggingVersion = TAGGING_VERSION))
+            saveAnalysis(db, existing, photoUri, dateAdded, dateModified, existing?.embedding)
             return
         }
 
@@ -171,7 +171,7 @@ object TagRepository {
         // 전파돼 방금 넣은 태그 매핑을 통째로 지워버린다(실기기 에뮬레이터 테스트 중 실제로 이 순서
         // 버그로 모든 사진이 "AI 태그 없음"으로 나오는 걸 재현·확인함). 그래서 "부모(PhotoAlbum) 먼저
         // 커밋 → 자식(PhotoTagMap) 나중"순서를 반드시 지킨다.
-        db.photoAlbumDao().upsert(PhotoAlbumEntity(photoUri, dateAdded, dateModified, embeddingToBytes(embedding), taggingVersion = TAGGING_VERSION))
+        saveAnalysis(db, existing, photoUri, dateAdded, dateModified, embeddingToBytes(embedding))
 
         val clipMatchesRaw = topMatchingTags(embedding, loadTagCache(db), TOP_K_PER_PHOTO, SIMILARITY_THRESHOLD, RELATIVE_MARGIN)
         // 2026-09-14: precision 개선 — 측정 하네스(tools/measure_tagging_accuracy.py)로 재보니
@@ -193,10 +193,22 @@ object TagRepository {
             val prev = merged[tag.tagId]
             if (prev == null || score > prev) merged[tag.tagId] = score
         }
+        // 사용자가 직접 붙였거나(USER) 틀렸다고 지운(REJECTED) 태그는 AI 결과로 덮어쓰지 않는다 —
+        // PK가 (photoUri, tagId)라서 그대로 REPLACE 하면 사용자 태그가 AI 태그로 바뀌어버리거나,
+        // 지운 오답 태그가 재분석 때마다 되살아난다.
+        db.photoTagMapDao().getTagIdsExceptSource(photoUri, TagSource.AI).forEach { merged.remove(it) }
         db.photoTagMapDao().deleteBySource(photoUri, TagSource.AI)
         if (merged.isNotEmpty()) {
             db.photoTagMapDao().insertAll(merged.map { (tagId, score) -> PhotoTagMapEntity(photoUri, tagId, score, TagSource.AI) })
         }
+    }
+
+    // 이미 있는 행은 UPDATE로만 갱신한다 — REPLACE(upsert)는 CASCADE로 그 사진의 USER/REJECTED 매핑까지
+    // 지워버린다([PhotoAlbumDao.updateAnalysis] 참고). 행이 없을 때(등록 전 분석)만 새로 넣는다.
+    private fun saveAnalysis(db: AppDatabase, existing: PhotoAlbumEntity?, photoUri: String, dateAdded: Long, dateModified: Long, embedding: ByteArray?) {
+        val dao = db.photoAlbumDao()
+        if (existing != null && dao.updateAnalysis(photoUri, embedding, TAGGING_VERSION) > 0) return
+        dao.upsert(PhotoAlbumEntity(photoUri, dateAdded, dateModified, embedding, taggingVersion = TAGGING_VERSION))
     }
 
     // ---------- 라벨 조회(AI 자동 태그 / 사용자 태그) ----------
@@ -283,9 +295,27 @@ object TagRepository {
 
     fun removeUserLabel(context: Context, photoUri: String, label: String, onDone: (List<String>) -> Unit) {
         executor.execute {
-            val db = AppDatabase.getInstance(context)
-            findTagByName(db, label)?.let { db.photoTagMapDao().delete(photoUri, it.tagId, TagSource.USER) }
+            val dao = AppDatabase.getInstance(context).photoTagMapDao()
+            // 이름으로 TagMaster 전체에서 찾으면(findTagByName, LIMIT 1) 같은 한글명 태그가 여럿일 때
+            // 엉뚱한 tagId를 지울 수 있어서, 이 사진에 실제로 붙은 매핑에서 찾는다.
+            dao.findTagIdsForPhotoLabel(photoUri, TagSource.USER, label).forEach { dao.delete(photoUri, it, TagSource.USER) }
             postUserLabels(context, photoUri, onDone)
+        }
+    }
+
+    /**
+     * AI가 붙인 태그를 사용자가 "틀렸다"며 지운다(iOS 버전처럼 자동 라벨도 사용자가 고칠 수 있게).
+     * 행을 삭제하지 않고 [TagSource.REJECTED]로 바꿔 남긴다 — 이유는 [TagSource.REJECTED] 참고.
+     * [onDone]에는 갱신된 AI 태그 목록이 메인 스레드로 전달된다.
+     */
+    fun rejectAiLabel(context: Context, photoUri: String, label: String, onDone: (List<String>) -> Unit) {
+        executor.execute {
+            val dao = AppDatabase.getInstance(context).photoTagMapDao()
+            dao.findTagIdsForPhotoLabel(photoUri, TagSource.AI, label).forEach { tagId ->
+                dao.insert(PhotoTagMapEntity(photoUri, tagId, 0f, TagSource.REJECTED))
+            }
+            val ai = getAiLabels(context, photoUri)
+            mainHandler.post { onDone(ai) }
         }
     }
 
@@ -303,7 +333,7 @@ object TagRepository {
                 val sim = cosineSimilarityOfNormalized(tagEmbedding, bytesToEmbedding(row.embedding))
                 if (sim >= SIMILARITY_THRESHOLD) PhotoTagMapEntity(row.photoUri, tag.tagId, sim, TagSource.AI) else null
             }
-            if (mappings.isNotEmpty()) db.photoTagMapDao().insertAll(mappings)
+            if (mappings.isNotEmpty()) db.photoTagMapDao().insertAllIfAbsent(mappings)
         }
     }
 
@@ -328,6 +358,21 @@ object TagRepository {
             if (result.isEmpty()) return emptySet()
         }
         return result ?: emptySet()
+    }
+
+    /** "컬렉션" 탭: 태그별 자동 모음(백그라운드 스레드에서 호출). */
+    fun loadCollections(context: Context, existingUris: Set<String>): List<LibraryGroup> =
+        buildCollections(AppDatabase.getInstance(context).photoTagMapDao().getAllTaggedPhotos(), existingUris)
+
+    /** "메뉴" 탭 분석 현황: [uris] 중 현재 태깅 버전으로 분석이 끝난 사진 수(백그라운드 스레드에서 호출). */
+    fun countAnalyzed(context: Context, uris: Collection<String>): Int =
+        uris.count { isAnalyzed(context, it) }
+
+    /** 제외 검색용:[terms] 중 하나라도 태그로 붙은 사진 URI(OR). 비어 있으면 빈 집합. */
+    fun findUrisMatchingAnyTerm(context: Context, terms: Set<String>): Set<String> {
+        if (terms.isEmpty()) return emptySet()
+        val dao = AppDatabase.getInstance(context).photoTagMapDao()
+        return dao.findPhotoUrisByTagTerms(terms.map { it.lowercase(Locale.ROOT) }).toSet()
     }
 
     /**

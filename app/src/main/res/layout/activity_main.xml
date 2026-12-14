@@ -17,7 +17,19 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
+            android:gravity="center_vertical"
             android:padding="16dp">
+
+            <!-- 앨범/컬렉션 안으로 들어갔을 때만 보이는 뒤로가기 -->
+            <TextView
+                android:id="@+id/btnHeaderBack"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingEnd="12dp"
+                android:text="‹"
+                android:textColor="#0A84FF"
+                android:textSize="32sp"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -26,17 +38,21 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvMainTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="오늘"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="보관함"
                     android:textColor="#FFFFFF"
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/tvPhotoCount"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="아산시"
+                    android:text=""
                     android:textColor="#8E8E93"
                     android:textSize="14sp" />
             </LinearLayout>
@@ -52,6 +68,7 @@
                 app:tint="#FFFFFF" />
 
             <ImageView
+                android:id="@+id/btnMainMenu"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:layout_gravity="center_vertical"
@@ -104,15 +121,75 @@
         </LinearLayout>
     </FrameLayout>
 
+    <!-- 전체 사진 일괄 AI 분석 진행 상황(iOS 버전의 첫 실행 라벨링 화면에 대응).
+         iOS처럼 화면을 막지 않고 배너로만 보여줘서, 분석 중에도 사진을 보고 검색할 수 있다. -->
+    <LinearLayout
+        android:id="@+id/taggingBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#1C1C1E"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="8dp"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/topHeader">
+
+        <ProgressBar
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="16dp"
+            android:layout_height="16dp" />
+
+        <TextView
+            android:id="@+id/tvTaggingProgress"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:text="사진 분석 중..."
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/btnSkipTagging"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:padding="4dp"
+            android:text="건너뛰기"
+            android:textColor="#0A84FF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recyclerViewGallery"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:padding="4dp"
-        app:layout_constraintTop_toBottomOf="@id/topHeader"
+        app:layout_constraintTop_toBottomOf="@id/taggingBanner"
         app:layout_constraintBottom_toTopOf="@id/bottomNavCard"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- "메뉴" 탭 내용. 행 내용은 MainActivity.renderMenuTab()에서 채운다. -->
+    <ScrollView
+        android:id="@+id/menuContainer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/bottomNavCard"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/taggingBanner">
+
+        <LinearLayout
+            android:id="@+id/menuList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="24dp" />
+    </ScrollView>
 
     <TextView
         android:id="@+id/tvNoResults"
@@ -126,7 +203,7 @@
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topHeader" />
+        app:layout_constraintTop_toBottomOf="@id/taggingBanner" />
 
     <androidx.cardview.widget.CardView
         android:id="@+id/bottomNavCard"
@@ -145,40 +222,41 @@
             android:orientation="horizontal"
             android:weightSum="4">
 
-            <FrameLayout
+            <TextView
+                android:id="@+id/tabPhotos"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
+                android:layout_margin="10dp"
                 android:layout_weight="1"
-                android:padding="10dp">
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="#48484A"
-                    android:gravity="center"
-                    android:text="사진"
-                    android:textColor="#FFFFFF"
-                    android:textStyle="bold" />
-            </FrameLayout>
+                android:gravity="center"
+                android:text="사진"
+                android:textColor="#8E8E93" />
 
             <TextView
+                android:id="@+id/tabAlbums"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
+                android:layout_margin="10dp"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:text="앨범"
                 android:textColor="#8E8E93" />
 
             <TextView
+                android:id="@+id/tabCollections"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
+                android:layout_margin="10dp"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:text="컬렉션"
                 android:textColor="#8E8E93" />
 
             <TextView
+                android:id="@+id/tabMenu"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
+                android:layout_margin="10dp"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:text="메뉴"

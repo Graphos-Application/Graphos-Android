@@ -74,9 +74,8 @@ class GalleryAdapter(private var items: List<GalleryItem>) :
                 .centerCrop()
                 .into(holder.ivPhoto)
 
-            // MobileCLIP은 예전 AutoTagger(가벼운 ML Kit 기본 라벨링)보다 무거워서 그리드 스크롤
-            // 중엔 자동 태깅하지 않는다 — 라벨 편집 다이얼로그를 열거나 검색할 때만 분석한다
-            // (PreciseTagger/FaceTagger가 쓰던 "무거운 모델은 지연 실행" 원칙과 동일).
+            // 셀 바인딩(스크롤) 시점엔 태깅하지 않는다 — 태깅은 MainActivity.startBackgroundTagging()의
+            // 일괄 분석(진행률 배너)과, 아직 분석 전인 사진을 검색/라벨 편집할 때 그 자리에서만 돈다.
 
             //클릭 이벤트 : 상세보기로 이동
             holder.itemView.setOnClickListener {

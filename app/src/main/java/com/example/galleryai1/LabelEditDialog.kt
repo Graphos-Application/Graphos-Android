@@ -12,8 +12,8 @@ import android.widget.Toast
 /**
  * 사진 한 장에 대한 라벨(태그)을 보여주고 사용자 라벨을 추가/삭제하는 다이얼로그.
  * 그리드 롱프레스, 상세보기 메뉴("태그") 두 곳에서 공통으로 재사용한다.
- * AI(MobileCLIP)가 자동으로 붙인 태그는 상단에 별도로 표시만 하고(읽기 전용), 이 다이얼로그로는
- * 수정하지 않는다 — 사용자가 직접 추가한 태그만 여기서 관리한다.
+ * AI가 자동으로 붙인 태그는 상단에 따로 보여주고, ✕로 "틀린 태그"로 표시(삭제)만 할 수 있다.
+ * 사용자가 직접 추가한 태그는 아래 "내 라벨"에서 추가/삭제한다.
  *
  * [TagRepository]는 Room을 쓰기 때문에 모든 조회/쓰기가 비동기(콜백 기반)다 — 예전 `LabelStore`
  * (SharedPreferences, 동기)와 달리 다이얼로그를 열자마자 라벨이 바로 채워지지 않고 살짝 늦게
@@ -40,9 +40,11 @@ class LabelEditDialog(
         val btnAddLabel = view.findViewById<TextView>(R.id.btnAddLabel)
         val btnClose = view.findViewById<TextView>(R.id.btnCloseLabelDialog)
 
+        val aiLabelListContainer = view.findViewById<LinearLayout>(R.id.aiLabelListContainer)
+
         renderLabels()
         loadUserLabels()
-        showAiTags(tvAiTagsStatus)
+        showAiTags(tvAiTagsStatus, aiLabelListContainer)
 
         btnAddLabel.setOnClickListener {
             val input = etNewLabel.text.toString().trim()
@@ -77,22 +79,33 @@ class LabelEditDialog(
         }
     }
 
-    // AI 자동 태그 표시: 아직 분석 전이면(그리드 스크롤 중엔 MobileCLIP을 돌리지 않는다) 이 자리에서
-    // 분석을 시작하고, 끝나는 대로 결과를 보여준다. 이미 분석됐으면 바로 조회만 한다.
-    private fun showAiTags(tvAiTagsStatus: TextView) {
+    // AI 자동 태그 표시: 아직 분석 전이면 이 자리에서 분석을 시작하고(백그라운드 일괄 분석이 아직
+    // 이 사진까지 못 왔거나 사용자가 건너뛴 경우), 끝나는 대로 결과를 보여준다. 이미 분석됐으면 바로 조회만 한다.
+    private fun showAiTags(tvAiTagsStatus: TextView, aiContainer: LinearLayout) {
         tvAiTagsStatus.text = "🤖 AI 태그: 분석 중..."
         TagRepository.analyzePhoto(context, photoUri) {
             TagRepository.loadPhotoLabels(context, photoUri) { aiLabels, _ ->
-                renderAiTags(tvAiTagsStatus, aiLabels)
+                renderAiTags(tvAiTagsStatus, aiContainer, aiLabels)
             }
         }
     }
 
-    private fun renderAiTags(tvAiTagsStatus: TextView, aiLabels: List<String>) {
-        tvAiTagsStatus.text = if (aiLabels.isNotEmpty()) {
-            "🤖 AI 태그: ${aiLabels.joinToString(", ")}"
-        } else {
-            "🤖 AI가 인식한 태그가 없어요"
+    // iOS 버전은 자동 라벨과 사용자 라벨을 구분 없이 편집할 수 있다. 여기선 출처 구분은 유지하되
+    // (AI/내 라벨) AI 태그도 ✕로 지울 수 있게 한다 — 지운 태그는 "틀린 태그"로 기록돼 재분석해도
+    // 다시 붙지 않는다(TagRepository.rejectAiLabel).
+    private fun renderAiTags(tvAiTagsStatus: TextView, aiContainer: LinearLayout, aiLabels: List<String>) {
+        tvAiTagsStatus.text = if (aiLabels.isNotEmpty()) "🤖 AI 태그 (틀린 태그는 ✕로 지우세요)" else "🤖 AI가 인식한 태그가 없어요"
+        aiContainer.removeAllViews()
+        val inflater = LayoutInflater.from(context)
+        aiLabels.forEach { label ->
+            val row = inflater.inflate(R.layout.item_label_row, aiContainer, false)
+            row.findViewById<TextView>(R.id.tvLabelName).text = label
+            row.findViewById<TextView>(R.id.btnDeleteLabel).setOnClickListener {
+                TagRepository.rejectAiLabel(context, photoUri, label) { updated ->
+                    renderAiTags(tvAiTagsStatus, aiContainer, updated)
+                }
+            }
+            aiContainer.addView(row)
         }
     }
 
