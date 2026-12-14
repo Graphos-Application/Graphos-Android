@@ -23,28 +23,34 @@
         android:textColor="#8E8E93"
         android:textSize="13sp" />
 
-    <TextView
-        android:id="@+id/tvAiCaptionStatus"
-        android:layout_width="wrap_content"
+    <!-- AI가 자동으로 붙인 태그. ✕로 지우면 "틀린 태그"로 기록되어 재분석해도 다시 붙지 않는다. -->
+    <LinearLayout
+        android:id="@+id/aiLabelListContainer"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text=""
+        android:orientation="vertical" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="✏️ 내 라벨"
         android:textColor="#8E8E93"
-        android:textSize="13sp"
-        android:visibility="gone" />
+        android:textSize="13sp" />
 
     <LinearLayout
         android:id="@+id/labelListContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="4dp"
         android:orientation="vertical" />
 
     <TextView
         android:id="@+id/tvNoLabels"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="4dp"
         android:text="아직 추가된 라벨이 없어요."
         android:textColor="#8E8E93"
         android:textSize="14sp" />

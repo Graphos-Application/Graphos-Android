@@ -340,6 +340,18 @@ object SearchSynonyms {
     fun hasMeaningfulContent(query: String): Boolean = extractMeaningfulTokens(query).isNotEmpty()
 
     /**
+     * 제외 검색([splitExclusionQuery])의 대상 단어 하나를 태그 매칭용 후보 집합으로 넓힌다 —
+     * 원형과 조사 뗀 형태를 둘 다 넣고("가을"은 원형이, "사람은"은 조사 뗀 "사람"이 맞음), 각각의
+     * 사전 대응어(영문 태그명 등)를 더한다. 한 그룹 안의 어느 것 하나라도 걸리면 그 사진을 뺀다.
+     */
+    fun expandExcludedTerm(term: String): Set<String> {
+        val raw = term.trim().lowercase()
+        if (raw.isEmpty()) return emptySet()
+        val variants = setOf(raw, stripTrailingParticle(raw)).filter { it.isNotEmpty() }.toSet()
+        return variants + matchDictionaryTerms(variants)
+    }
+
+    /**
      * 문장을 "명사 개념" 단위로 나눠서, 개념마다 동의어 확장 집합(그룹)을 돌려준다.
      * 사진은 반환된 그룹 **전부**에서 최소 하나씩은 걸려야 매칭된 것으로 본다
      * (그룹 간 AND, 같은 그룹 안 동의어끼리는 OR).

@@ -9,6 +9,15 @@ import androidx.room.Index
 object TagSource {
     const val AI = "AI"
     const val USER = "USER"
+
+    /**
+     * 사용자가 "이 AI 태그는 틀렸다"고 지운 표시. 행을 그냥 지우면 다음 재분석(TAGGING_VERSION 상향,
+     * 태깅 모델 교체 등) 때 같은 오답이 다시 붙으므로, AI 행을 이 값으로 바꿔 남겨둔다 — 재분석은
+     * 이 태그를 건너뛰고, Tier1 검색([PhotoTagMapDao.findPhotoUrisByTagTerms])도 이 행을 무시한다.
+     * (부수 효과로, 직접 학습시키는 태깅 모델의 "오답 사례" 데이터로도 쓸 수 있다.)
+     * 주의: DAO 쿼리 안에 문자열 리터럴 'REJECTED'로도 쓰이므로 값을 바꾸면 같이 바꿀 것.
+     */
+    const val REJECTED = "REJECTED"
 }
 
 /**
