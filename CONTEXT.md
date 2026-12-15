@@ -15,12 +15,26 @@
   - onnxruntime **1.23.2 이상 필수**(1.22.0은 8비트 MatMulNBits를 x86_64에서 실패)
   - **태깅 모델 교체 지점**: `GraphosEngine` + `TAGGING_VERSION`(현재 13, 올리면 전체 자동 재분석)
   - 모델 교체 시 태그 임베딩은 `ensureSeeded()`가 tagId를 유지한 채 UPDATE(사용자 라벨/REJECTED 보존), 차원이 다른 구 임베딩은 비교에서 건너뜀
+  - 텍스트 인코더는 검색창을 열 때(`enterSearchMode`) 백그라운드로 미리 로드(`GraphosEngine.warmUpText`) — 첫 벡터 검색 3.4~4.1초 → 0.9초, 메모리 약 +280MB라 앱 시작 때는 안 올림
   - Tier2 벡터검색(`vectorSearch`)은 한국어 원문을 번역 없이 임베딩, 컷오프 max(0.05, 최고점−0.03), 결과는 **유사도순** 표시(Tier1/제외 전용은 날짜순)
     - 가이드 권장 −0.09는 43장 중 42장이 통과해서 좁힘(정답과 잡음 차이가 보통 0.03~0.08)
   - MobileCLIP(`MobileClipEngine`/`ClipTokenizer`/`assets/mobileclip/`, tools의 `clip_embed.py`/`search_harness.py`)은 2026-12-15 삭제. 기존 설치 기기의 filesDir/mobileclip 사본은 `GraphosEngine`이 첫 로드 때 지움
 - 저장: Room `gallery_ai.db` v3 — `photo_album` / `tag_master` / `photo_tag_map`(source: AI·USER·REJECTED) / `search_log`
   - v2→v3는 정식 Migration(태깅 캐시 보존). 스키마 바꿀 때 destructive fallback에 기대면 전체 재분석됨
   - `photo_album`의 기존 행은 반드시 `updateAnalysis()`(UPDATE)로 갱신. REPLACE upsert는 CASCADE로 USER/REJECTED 라벨을 지움
+
+## 모델 교체 절차 (SigLIP 2 계열, 입출력 스펙이 같을 때)
+현재 모델: tokenizer `model_version` = `graphos_speed_base256_pruned_fp16`(109e905). 정확도 쪽 모델로 교체 예정(대기 중).
+1. `app/src/main/assets/graphos/`의 onnx 2개(+토크나이저가 바뀌면 json) 교체 — LFS로 커밋
+2. `GraphosEngine`의 `IMAGE_MODEL`/`TEXT_MODEL` 크기·SHA-256 상수 갱신(`sha256sum`, `git lfs ls-files -l`) — 안 바꾸면 첫 실행 때 검증 실패로 멈춤(의도된 동작)
+3. `python tools/generate_graphos_seed_embeddings.py` — 씨앗 태그 임베딩 재생성
+4. `python tools/simulate_tagging_thresholds.py --photos <사진> --db <기존 DB> --media-ids <목록>` → `TagRepository`의 태깅 임계값(SIMILARITY_THRESHOLD/RELATIVE_MARGIN/TOP_K) 재선정
+5. `python tools/search_eval.py --photos <사진> -v` → 검색 Top-1/정밀도/대조군 비교, 필요하면 Tier2 컷오프(VECTOR_SEARCH_*) 조정
+6. `TAGGING_VERSION` 올림(전체 재분석, 사용자 라벨/REJECTED는 보존됨)
+7. 에뮬레이터에서 `--es debug_dot '고양이 사진'` 등으로 기기 점수 = 파이썬 점수인지 확인 후 `measure_tagging_accuracy.py`로 실측
+
+기준값(현재 모델, 에뮬레이터 43장): 태깅 recall 95.1% / precision 65.8%, 검색 Top-1 100%(18/18), 컷오프 정밀도 87.5%,
+맞는 사진 없는 질의 평균 22.3장(공원 21, 고양이 38, 생일 케이크 8 — 정답 최저점 0.133 vs 대조군 최고점 0.111이라 절대 하한으로 거를 여지가 있지만 모델 의존적이라 교체 후 결정)
 
 ## iOS 대비 기능 (2026-12-14 맞춤)
 | iOS | Android |

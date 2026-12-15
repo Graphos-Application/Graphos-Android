@@ -11,6 +11,8 @@
 - (2026-12-15, SigLIP 2) `graphos_onnx.py` — 앱과 같은 토크나이저/전처리의 파이썬 구현(onnxruntime>=1.23).
 - `generate_graphos_seed_embeddings.py` — `assets/graphos/seed_tags.json`의 태그 임베딩 재생성
   (태그 추가 시 `{"ko","en","emb":[]}` 항목을 넣고 실행).
+- `search_eval.py` + `search_ground_truth.json` — Tier2(벡터 검색) 정확도(Top-1/MRR/컷오프 정밀도/대조군 결과 수).
+  모델 교체 전후 비교용. 현재 모델 기준값: Top-1 100%(18/18), 컷오프 정밀도 87.5%, 대조군 평균 22.3장.
 - `simulate_tagging_thresholds.py` — 기기 없이 태깅 임계값/프롬프트 방식을 비교(YOLO 억제·병합까지
   재현, 기존 MobileCLIP 수치를 정확히 재현해 검증함). `--photos`(adb pull한 사진 폴더) `--db` `--media-ids`.
 - MobileCLIP 시절 도구 `clip_embed.py`/`search_harness.py`는 모델과 함께 2026-12-15 삭제(git 기록에 있음).

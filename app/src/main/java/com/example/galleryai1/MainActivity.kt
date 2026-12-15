@@ -537,6 +537,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun enterSearchMode() {
+        // 검색어를 치는 동안 텍스트 인코더를 미리 올려 첫 벡터 검색 지연(약 3초)을 숨긴다.
+        GraphosEngine.warmUpText(this)
         headerNormalRow.visibility = View.GONE
         headerSearchRow.visibility = View.VISIBLE
         etSearchQuery.setText("")
