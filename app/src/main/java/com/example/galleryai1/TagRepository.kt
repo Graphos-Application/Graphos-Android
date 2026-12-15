@@ -44,14 +44,16 @@ object TagRepository {
     // 후보는 임계값을 넘겨도 버린다.
     private const val RELATIVE_MARGIN = 0.02f
     private const val VECTOR_SEARCH_TOP_K = 60
-    // Tier2 벡터 검색 컷오프: max(0.05, 최고점 - 0.09) — 모델 가이드(GRAPHOS_ONNX_MODEL_GUIDE.md) 권장값.
+    // Tier2 벡터 검색 컷오프: max(0.05, 최고점 - 0.03). 처음엔 모델 가이드 권장값(-0.09)을 넣었는데,
+    // 에뮬레이터 43장에서 정답과 잡음 사이 점수 차가 보통 0.03~0.08이라 -0.09면 거의 전부 통과했다
+    // ("오랑우탄 사진" 42/44장). 순위 자체는 정확해서(정답 대부분 1위) 폭만 좁혔다 — 2026-12-15.
     private const val VECTOR_SEARCH_FLOOR = 0.05f
-    private const val VECTOR_SEARCH_RELATIVE_MARGIN = 0.09f
+    private const val VECTOR_SEARCH_RELATIVE_MARGIN = 0.03f
     private const val EMBEDDING_BYTES = GraphosEngine.EMBED_DIM * 4
 
     // 태깅 로직(임계값/후보 제외 목록 등)을 바꿀 때마다 올린다 — PhotoAlbumEntity.taggingVersion과
     // 비교해서, 이미 분석된 사진도 앱 데이터 초기화 없이 자동으로 재분석되게 한다.
-    // 2026-09-07: 4→5. 로직 튜닝이 아니라 [MobileClipEngine]의 vision 모델을 fp16→fp32로 교체한
+    // 2026-09-07: 4→5. 로직 튜닝이 아니라 MobileClipEngine(2026-12-15 삭제)의 vision 모델을 fp16→fp32로 교체한
     // 것 때문에 올림 — 실기기에서 fp16으로 분석된 사진들은 taggingVersion=4로 저장돼 있지만
     // 임베딩이 전부 NaN이라(실기기 배포 후 Room DB를 직접 까봐서 확인함) 그대로 두면 "이미 분석
     // 완료"로 오인돼 재분석이 절대 안 된다. 버전을 올려야 이 사진들도 새 fp32 모델로 다시 도는지 확인됨.
@@ -384,7 +386,8 @@ object TagRepository {
      * 문장끼리 유사도가 0.93~0.98로 뭉개져서 ML Kit 번역을 끼웠는데, 지금 모델은 한국어 문장으로 학습돼
      * 원문을 그대로 넣는 게 맞다. 부정문은 이 모델도 이해 못 하므로("강아지 없는 사진" ≈ "강아지")
      * 호출부가 제외 표현을 걷어낸 includeText만 넘긴다.
-     * 컷오프는 모델 가이드 권장대로 max(0.05, 최고점 - 0.09).
+     * 컷오프는 max(0.05, 최고점 - 0.03)([VECTOR_SEARCH_RELATIVE_MARGIN] 참고).
+     * 반환 목록은 유사도 내림차순이다 — 화면도 이 순서로 보여준다(MainActivity.runSearch).
      */
     fun vectorSearch(context: Context, queryText: String): List<String> =
         rankByText(context, queryText).let { scored ->

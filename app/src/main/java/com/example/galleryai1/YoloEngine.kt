@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 
 /**
  * COCO 80종 객체 탐지기(YOLO11n, Ultralytics 공식 아키텍처의 nano 사이즈, ONNX 변환본
- * [deepghs/yolos](https://huggingface.co/deepghs/yolos)에서 받음, 10.1MB) — [MobileClipEngine]의
+ * [deepghs/yolos](https://huggingface.co/deepghs/yolos)에서 받음, 10.1MB) — [GraphosEngine](예전엔 MobileCLIP)의
  * 제로샷 태깅을 보완하는 두 번째 AI 계층이다.
  *
  * 왜 추가했나: 2026-09-07 실기기 검증 중 "사람" 태그가 MobileCLIP 제로샷으로는 구조적으로 약하다는
@@ -46,7 +46,7 @@ object YoloEngine {
     private fun ensureLoaded(context: Context) {
         if (session != null) return
         val appContext = context.applicationContext
-        // MobileClipEngine과 같은 이유(85MB text_model.onnx가 에뮬레이터에서 OOM 났던 사건) —
+        // MobileCLIP 시절과 같은 이유(85MB text_model.onnx가 에뮬레이터에서 OOM 났던 사건) —
         // assets는 파일 경로로 직접 못 읽으므로 최초 1회 내부 저장소로 스트리밍 복사 후 파일
         // 경로에서 세션을 만든다. 이 모델은 10MB뿐이라 원래 OOM 위험은 낮지만, 패턴을 통일해서
         // 다음에 더 큰 YOLO 변형(s/m/l)으로 바꿔도 안전하게 해둔다.

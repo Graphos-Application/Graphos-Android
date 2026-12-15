@@ -13,7 +13,8 @@
   (태그 추가 시 `{"ko","en","emb":[]}` 항목을 넣고 실행).
 - `simulate_tagging_thresholds.py` — 기기 없이 태깅 임계값/프롬프트 방식을 비교(YOLO 억제·병합까지
   재현, 기존 MobileCLIP 수치를 정확히 재현해 검증함). `--photos`(adb pull한 사진 폴더) `--db` `--media-ids`.
-- `clip_embed.py`, `search_harness.py`는 MobileCLIP 시절 도구(영어 CLIP 토크나이저 기준).
+- MobileCLIP 시절 도구 `clip_embed.py`/`search_harness.py`는 모델과 함께 2026-12-15 삭제(git 기록에 있음).
+  `search_queries*.json`은 검색어 목록이라 남겨 둠.
 
 ## 사용법(에뮬레이터 기준)
 
@@ -142,7 +143,7 @@ YOLO COCO 매핑 24→70개 확장 직후, 신규 개념 10장(위키미디어 �
 
 ---
 
-## 검색 실패사례 하네스 (`search_harness.py`)
+## 검색 실패사례 하네스 (`search_harness.py`) — 2026-12-15 MobileCLIP과 함께 삭제됨(아래는 기록)
 
 "검색에 LLM을 넣어야 하나?"는 질문에서 시작 — 도입 전에 **실제로 지금 검색(Tier1 사전매칭 +
 Tier2 CLIP 벡터검색)이 얼마나 실패하는지부터** 실제 코드/데이터로 확인하기 위해 만듦(2026-09-14).

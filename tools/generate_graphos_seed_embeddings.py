@@ -16,7 +16,7 @@ YOLO 억제·병합 포함, 각 방식의 F1 최고 지점):
 
 사용법:
     python tools/generate_graphos_seed_embeddings.py                       # 제자리 재계산
-    python tools/generate_graphos_seed_embeddings.py --source app/src/main/assets/mobileclip/seed_tags.json
+    (최초 생성 땐 --source로 MobileCLIP 시절 seed_tags.json을 썼다 — 그 파일은 2026-12-15 삭제됨, git 기록에 있음)
 """
 import argparse
 import json

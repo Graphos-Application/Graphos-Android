@@ -6,10 +6,10 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * setting.md 기획서의 `TagMaster` 테이블. MobileCLIP 제로샷 태깅의 "후보 태그 사전" 역할을 한다.
+ * setting.md 기획서의 `TagMaster` 테이블. 제로샷 태깅(현재 Graphos SigLIP 2)의 "후보 태그 사전" 역할을 한다.
  *
  * 씨앗 데이터(약 130여 개)는 기존 [SearchSynonyms]의 한글↔영어 사전을 그대로 재사용해서
- * `assets/mobileclip/seed_tags.json`에 "a photo of a {영어단어}" 템플릿으로 미리 임베딩까지
+ * `assets/graphos/seed_tags.json`에 normalize(embed(한국어명)+embed(영문명))으로 미리 임베딩까지
  * 계산해 번들해 뒀다(앱 최초 실행 시 온디바이스로 다시 계산할 필요 없음 — 기획서 4.1절의
  * "사전 정의된 TagMaster 임베딩 목록"에 대응). 사용자가 라벨 편집에서 새 태그를 추가하면
  * 그 자리에서 텍스트 임베딩을 계산해 새 행으로 추가한다(기획서 3.1절 "Text Embedding (Optional):

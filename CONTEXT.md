@@ -15,8 +15,9 @@
   - onnxruntime **1.23.2 이상 필수**(1.22.0은 8비트 MatMulNBits를 x86_64에서 실패)
   - **태깅 모델 교체 지점**: `GraphosEngine` + `TAGGING_VERSION`(현재 13, 올리면 전체 자동 재분석)
   - 모델 교체 시 태그 임베딩은 `ensureSeeded()`가 tagId를 유지한 채 UPDATE(사용자 라벨/REJECTED 보존), 차원이 다른 구 임베딩은 비교에서 건너뜀
-  - Tier2 벡터검색(`vectorSearch`)은 한국어 원문을 번역 없이 임베딩, 컷오프 max(0.05, 최고점−0.09)(모델 가이드 권장값)
-  - `MobileClipEngine`/`ClipTokenizer`/`assets/mobileclip/`은 더 이상 호출되지 않음(삭제 여부 결정 대기)
+  - Tier2 벡터검색(`vectorSearch`)은 한국어 원문을 번역 없이 임베딩, 컷오프 max(0.05, 최고점−0.03), 결과는 **유사도순** 표시(Tier1/제외 전용은 날짜순)
+    - 가이드 권장 −0.09는 43장 중 42장이 통과해서 좁힘(정답과 잡음 차이가 보통 0.03~0.08)
+  - MobileCLIP(`MobileClipEngine`/`ClipTokenizer`/`assets/mobileclip/`, tools의 `clip_embed.py`/`search_harness.py`)은 2026-12-15 삭제. 기존 설치 기기의 filesDir/mobileclip 사본은 `GraphosEngine`이 첫 로드 때 지움
 - 저장: Room `gallery_ai.db` v3 — `photo_album` / `tag_master` / `photo_tag_map`(source: AI·USER·REJECTED) / `search_log`
   - v2→v3는 정식 Migration(태깅 캐시 보존). 스키마 바꿀 때 destructive fallback에 기대면 전체 재분석됨
   - `photo_album`의 기존 행은 반드시 `updateAnalysis()`(UPDATE)로 갱신. REPLACE upsert는 CASCADE로 USER/REJECTED 라벨을 지움

@@ -28,7 +28,7 @@ import kotlin.math.sqrt
  * 주의: onnxruntime 1.22.0에선 이 모델의 MatMulNBits(bits=8, block_size=128)가 x86_64에서
  * "Only 4b quantization is supported for unpacked compute"로 실패한다 — 1.23 이상 필요.
  *
- * [MobileClipEngine]과 같은 호출 인터페이스(embedImage/embedText)를 유지했다.
+ * 예전 MobileClipEngine(2026-12-15 삭제)과 같은 호출 인터페이스(embedImage/embedText)를 유지했다.
  */
 object GraphosEngine {
     const val EMBED_DIM = 768

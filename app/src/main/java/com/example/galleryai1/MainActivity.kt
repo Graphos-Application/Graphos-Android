@@ -690,6 +690,8 @@ class MainActivity : ComponentActivity() {
         fun renderResults(stillWorking: Boolean) {
             if (generation != searchGeneration) return
             var usedTier2 = false
+            // Tier2 결과는 유사도 순서(가장 비슷한 사진이 먼저)를 유지한다. Tier1(태그)/제외 전용 검색은 기존처럼 날짜순.
+            var tier2Ranking: List<String>? = null
             val baseUris: Set<String> = if (includeAll) {
                 analyzedUris.toSet()
             } else {
@@ -699,12 +701,15 @@ class MainActivity : ComponentActivity() {
                 // 이해 못 하므로 제외 표현을 걷어낸 includeText로만 돌리고, 제외는 아래에서 태그로 처리한다.
                 if (tier1.isNotEmpty() || stillWorking) tier1 else {
                     usedTier2 = true
-                    TagRepository.vectorSearch(this, includeText).toSet()
+                    TagRepository.vectorSearch(this, includeText).also { tier2Ranking = it }.toSet()
                 }
             }
             val excludedUris = TagRepository.findUrisMatchingAnyTerm(this, excludedTagTerms)
             val finalUris = baseUris - excludedUris
-            val results = allPhotos.filter { finalUris.contains(it.uri.toString()) }
+            val results = tier2Ranking?.let { ranked ->
+                val byUri = allPhotos.associateBy { it.uri.toString() }
+                ranked.filter { it in finalUris }.mapNotNull { byUri[it] }
+            } ?: allPhotos.filter { finalUris.contains(it.uri.toString()) }
             if (!stillWorking && isDebuggableBuild) {
                 android.util.Log.d(
                     DEBUG_SEARCH_LOG_TAG,

@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  * [TagRepository]가 쓰는 순수 함수들(사진 삭제 감지 diff, 태그 유사도 상위-K 선별, 임베딩
- * 바이트 packing)을 검증한다. Room/MobileClipEngine 의존 부분은 안드로이드 계측 테스트 영역이라
+ * 바이트 packing)을 검증한다. Room/GraphosEngine 의존 부분은 안드로이드 계측 테스트 영역이라
  * 여기서는 다루지 않는다(이 프로젝트의 다른 순수 함수 테스트들과 같은 방침).
  */
 class TagRepositoryTest {
