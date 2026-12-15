@@ -40,6 +40,11 @@ android {
             )
         }
     }
+    // ONNX 모델(Graphos SigLIP 2 이미지 96MB/텍스트 206MB, YOLO 10MB)은 압축해도 거의 안 줄고 설치/추출만
+    // 느려지므로 APK에 무압축으로 넣는다(GraphosEngine이 첫 실행 때 filesDir로 복사해 파일 경로로 연다).
+    androidResources {
+        noCompress += "onnx"
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -54,7 +59,9 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.cardview:cardview:1.0.0")
     implementation("com.github.chrisbanes:PhotoView:2.3.0")
-    // AI 태깅/검색어-사진 매칭을 전부 담당하는 비전-언어 모델(MobileCLIP, ONNX). AutoTagger/
+    // ONNX Runtime — 2026-12-15부터 Graphos 한국어 SigLIP 2(GraphosEngine.kt) + YOLO11n. 1.22.0은 SigLIP 2의
+    // 8비트 MatMulNBits를 x86_64에서 못 돌려서("Only 4b quantization is supported") 1.23.2로 올렸다.
+    // (이하 MobileCLIP 시절 설명) AI 태깅/검색어-사진 매칭을 전부 담당하는 비전-언어 모델(MobileCLIP, ONNX). AutoTagger/
     // PreciseTagger/AiCaptioner/AiPromptTagger/FaceTagger 4~6단 ML Kit 폴백 체인을 이걸로 대체했다
     // — MobileClipEngine.kt, assets/mobileclip/ 참고. 완전 로컬 추론(Gemini Nano AICore처럼
     // 기기별 서버 승인에 의존하지 않는다), CPU 실행.

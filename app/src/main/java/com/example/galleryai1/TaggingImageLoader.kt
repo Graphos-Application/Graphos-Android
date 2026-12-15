@@ -9,13 +9,13 @@ import android.media.ExifInterface
 import android.net.Uri
 
 /**
- * [MobileClipEngine]에 넘길 사진을 디코딩하는 헬퍼.
+ * [GraphosEngine](태깅 비전 인코더)에 넘길 사진을 디코딩하는 헬퍼.
  *
  * 예전엔 ML Kit 4단 태거(AutoTagger/PreciseTagger/FaceTagger)가 각자 원본 해상도로 디코딩하다가
  * S24 Ultra 실기기(최대 2억 화소 카메라)에서 검색 한 번에 네이티브 메모리가 7GB 넘게 치솟아
  * 시스템(Heimdall/lmkd)이 앱을 강제종료시키는 사고가 실기기 로그로 확인됐다 — 사용자 입장에선
  * "검색하다 튕김"으로 보이지만 실제로는 Java 예외 없는 OOM 강제종료였다. MobileCLIP 비전
- * 인코더도 어차피 256x256으로 다시 리사이즈해서 쓰므로(`MobileClipEngine.preprocessBitmap`)
+ * 인코더도 어차피 256x256으로 다시 리사이즈해서 쓰므로(`siglipPreprocess`, GraphosEngine.kt)
  * 원본을 그대로 넘길 필요가 없어, 그 축소 디코딩을 그대로 유지한다.
  *
  * `BitmapFactory`는 EXIF 회전 정보를 자동 반영하지 않으므로, 회전각을 직접 읽어서 [Matrix]로

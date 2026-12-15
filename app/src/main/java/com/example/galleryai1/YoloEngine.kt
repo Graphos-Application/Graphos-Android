@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 
 /**
  * COCO 80종 객체 탐지기(YOLO11n, Ultralytics 공식 아키텍처의 nano 사이즈, ONNX 변환본
- * [deepghs/yolos](https://huggingface.co/deepghs/yolos)에서 받음, 10.1MB) — [MobileClipEngine]의
+ * [deepghs/yolos](https://huggingface.co/deepghs/yolos)에서 받음, 10.1MB) — [GraphosEngine](예전엔 MobileCLIP)의
  * 제로샷 태깅을 보완하는 두 번째 AI 계층이다.
  *
  * 왜 추가했나: 2026-09-07 실기기 검증 중 "사람" 태그가 MobileCLIP 제로샷으로는 구조적으로 약하다는
@@ -46,7 +46,7 @@ object YoloEngine {
     private fun ensureLoaded(context: Context) {
         if (session != null) return
         val appContext = context.applicationContext
-        // MobileClipEngine과 같은 이유(85MB text_model.onnx가 에뮬레이터에서 OOM 났던 사건) —
+        // MobileCLIP 시절과 같은 이유(85MB text_model.onnx가 에뮬레이터에서 OOM 났던 사건) —
         // assets는 파일 경로로 직접 못 읽으므로 최초 1회 내부 저장소로 스트리밍 복사 후 파일
         // 경로에서 세션을 만든다. 이 모델은 10MB뿐이라 원래 OOM 위험은 낮지만, 패턴을 통일해서
         // 다음에 더 큰 YOLO 변형(s/m/l)으로 바꿔도 안전하게 해둔다.
@@ -70,7 +70,7 @@ object YoloEngine {
     /**
      * 비트맵 한 장에서 COCO 클래스별 최고 신뢰도를 계산한다. [MIN_CONFIDENCE] 미만인 클래스는
      * 아예 안 들어있다(호출부가 매번 80개를 다 걸러낼 필요 없게). 모델 로딩·추론이 무거우니
-     * 백그라운드 스레드에서 호출할 것 — [MobileClipEngine.embedImage]와 같은 스레딩 계약.
+     * 백그라운드 스레드에서 호출할 것 — [GraphosEngine.embedImage]와 같은 스레딩 계약.
      */
     @Synchronized
     fun detect(context: Context, bitmap: Bitmap): Map<String, Float> {
@@ -104,7 +104,7 @@ internal data class LetterboxTransform(
 
 /**
  * YOLO 표준 전처리: 원본 종횡비를 유지한 채(찌그러뜨리지 않고) [targetSize] 정사각형 안에 들어가도록
- * 축소하는 배율·패딩을 계산한다. [MobileClipEngine.preprocessBitmap]의 중앙crop과 달리 YOLO는
+ * 축소하는 배율·패딩을 계산한다. MobileCLIP 시절 전처리(중앙 crop)와 달리 YOLO는
  * 이미지를 자르지 않고 회색(114,114,114)으로 여백을 채운다("레터박싱") — 객체가 잘려나가면 탐지를
  * 놓칠 수 있어서 탐지 모델은 보통 crop 대신 letterbox를 쓴다.
  */

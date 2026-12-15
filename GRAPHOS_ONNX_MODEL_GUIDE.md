@@ -8,12 +8,14 @@
 
 ---
 
-## 루트에 추가된 파일 3개 (+ 본 가이드)
+## 추가된 파일 3개 (+ 본 가이드)
+
+> 2026-12-15: 앱 연결 시 `app/src/main/assets/graphos/`로 옮김(LFS 추적 유지). 앱 코드는 `GraphosEngine.kt`/`GraphosTokenizer.kt`.
 1. `graphos_image_encoder_int8.onnx` (`95.8 MB`, W8A32 8-bit · PyTorch 대비 코사인 유사도 **`0.999895`**, Git LFS)
 2. `graphos_text_encoder_int8.onnx` (`206.4 MB`, FP16 Embedding + W8A32 8-bit · PyTorch 대비 코사인 유사도 **`0.999924`**, Git LFS)
 3. `graphos_tokenizer.json` (`4.71 MB`, iOS와 100% 공용)
 
-> `onnxruntime-android:1.22.0`의 ARM64 `MatMulNBits` 가속을 네이티브 지원합니다.
+> ⚠️ 2026-12-15 확인: `onnxruntime` 1.22.0에서는 두 모델 모두 x86_64(에뮬레이터)에서 `MatMulNBits ... Only 4b quantization is supported for unpacked compute`로 실행 실패한다(bits=8, block_size=128). 앱은 1.23.2로 올렸다(1.23.0/1.23.2/1.24.1 정상, 1.29와 결과 동일).
 
 ---
 

@@ -1,14 +1,23 @@
 # GalleryAI1 (Graphos Android) — 현재 상태 요약
 
-> 최종 갱신: 2026-12-14. `PROJECT_NOTES.md`는 2026-09-05(ML Kit 체인 시절) 기록이라 구조 설명은 이 파일이 최신.
+> 최종 갱신: 2026-12-15(SigLIP 2 교체·부정문 수정). `PROJECT_NOTES.md`는 2026-09-05(ML Kit 체인 시절) 기록이라 구조 설명은 이 파일이 최신.
 > iOS 쌍둥이 앱: https://github.com/Graphos-Application/Graphos-IOS (SwiftUI + Vision + Apple Intelligence)
 
 ## 구조
 - Kotlin, XML 레이아웃, minSdk 26 / target 37, 패키지 `com.example.galleryai1`
 - 빌드: PowerShell에서 `JAVA_HOME=D:\AndroidStudio\jbr` 후 `gradlew.bat` (Git Bash로 gradlew 직접 실행 금지)
-- 태깅: `TagRepository.analyzePhotoBlocking()` = MobileCLIP(제로샷) + YOLO11n(COCO) 하이브리드
-  - **태깅 모델 교체 지점**: 위 함수 하나 + `TAGGING_VERSION`(올리면 전체 자동 재분석) + 모델 파일명 버전(`MODEL_ASSET_VERSION`)
-  - Tier2 벡터검색(`vectorSearch`)은 CLIP 임베딩(photo_album.embedding)에 의존 — 분류기만 있는 모델로 바꾸면 Tier2 대안 필요
+- 태깅: `TagRepository.analyzePhotoBlocking()` = **Graphos 한국어 SigLIP 2**(제로샷, `GraphosEngine`) + YOLO11n(COCO) 하이브리드
+  - 모델: `app/src/main/assets/graphos/`(이미지 96MB·텍스트 206MB INT8 ONNX, Git LFS, APK 무압축) + `graphos_tokenizer.json`(→ `GraphosTokenizer.kt`, iOS와 같은 BPE)
+  - 임베딩 768차원, 유사도 = 내적. 정답 점수가 0.10~0.17대라 임계값이 MobileCLIP과 완전히 다름
+  - 제로샷 태깅: 절대 0.11 / 1위 대비 마진 0.02 / 사진당 최대 4개(`tools/simulate_tagging_thresholds.py`로 결정)
+  - 태그 임베딩 = normalize(embed(한국어 태그명) + embed(영문명)) — 씨앗은 `tools/generate_graphos_seed_embeddings.py`로 `assets/graphos/seed_tags.json` 재생성
+  - 첫 실행 때 모델을 filesDir/graphos로 복사하며 SHA-256 검증(`GraphosEngine.copyAssetVerified`), 모델 교체 시 해시 상수만 바꾸면 재복사
+  - onnxruntime **1.23.2 이상 필수**(1.22.0은 8비트 MatMulNBits를 x86_64에서 실패)
+  - **태깅 모델 교체 지점**: `GraphosEngine` + `TAGGING_VERSION`(현재 13, 올리면 전체 자동 재분석)
+  - 모델 교체 시 태그 임베딩은 `ensureSeeded()`가 tagId를 유지한 채 UPDATE(사용자 라벨/REJECTED 보존), 차원이 다른 구 임베딩은 비교에서 건너뜀
+  - Tier2 벡터검색(`vectorSearch`)은 한국어 원문을 번역 없이 임베딩, 컷오프 max(0.05, 최고점−0.03), 결과는 **유사도순** 표시(Tier1/제외 전용은 날짜순)
+    - 가이드 권장 −0.09는 43장 중 42장이 통과해서 좁힘(정답과 잡음 차이가 보통 0.03~0.08)
+  - MobileCLIP(`MobileClipEngine`/`ClipTokenizer`/`assets/mobileclip/`, tools의 `clip_embed.py`/`search_harness.py`)은 2026-12-15 삭제. 기존 설치 기기의 filesDir/mobileclip 사본은 `GraphosEngine`이 첫 로드 때 지움
 - 저장: Room `gallery_ai.db` v3 — `photo_album` / `tag_master` / `photo_tag_map`(source: AI·USER·REJECTED) / `search_log`
   - v2→v3는 정식 Migration(태깅 캐시 보존). 스키마 바꿀 때 destructive fallback에 기대면 전체 재분석됨
   - `photo_album`의 기존 행은 반드시 `updateAnalysis()`(UPDATE)로 갱신. REPLACE upsert는 CASCADE로 USER/REJECTED 라벨을 지움
@@ -17,7 +26,7 @@
 | iOS | Android |
 |---|---|
 | 첫 실행 라벨링 진행률 + 건너뛰기 | `MainActivity.startBackgroundTagging()` — 화면을 막지 않는 배너(n/전체, 건너뛰기), ⋯메뉴로 재시작 |
-| 포함/제외 라벨 검색(LLM) | `splitExclusionQuery()` 규칙 기반("빼고/제외/말고/없는…") + 기존 Tier1/Tier2 |
+| 포함/제외 라벨 검색(LLM) | `splitExclusionQuery()` 규칙 기반("빼고/제외/말고/없는/없음/아닌…", "안·못 + 나온/보이는…", 강조부사 건너뜀, 아무도→사람) + 기존 Tier1/Tier2. 제외는 태그 기반 |
 | 라벨 수동 편집(자동 라벨 포함) | 라벨 편집에서 AI 태그 ✕ → `REJECTED`로 기록, 재분석해도 안 붙음 |
 | SearchLog + CSV(BOM) 내보내기 | `SearchLogManager` — 같은 CSV 형식, 다운로드 폴더 저장(⋯메뉴) |
 | 상세: 아래로 끌어 닫기, 연필 버튼 | `DetailActivity.dispatchTouchEvent` + `btnEditTags` |
@@ -33,4 +42,10 @@
 
 ## 아직 안 된 것
 - iOS의 바코드→"barcode" 라벨(기프티콘 검색) 미이식 — 새 태깅 모델 결정 후 판단
-- 제외 검색은 규칙 기반이라 "강아지가 안 나온" 같은 변형 표현은 못 잡음
+- 제외 검색은 태그 기반이라, 사람이 보여도 "사람" 태그가 없는 사진(예: 우산 사이 작은 인물)은 제외되지 않음. SigLIP 2도 부정문은 이해 못 함("강아지 없는 사진" ≈ "강아지")
+- Tier1(태그) 결과가 있으면 Tier2(벡터)를 안 돌림 — 태그가 틀리게 붙은 사진 1장만 나오는 경우 있음. 단 Tier1이 제외 후 0건이면 Tier2로 넘어감(`needsVectorFallback`, 2026-12-15)
+- 맞는 사진이 아예 없는 질의("공원", "풍경")는 Tier2 점수가 평평해 10~20장이 나옴
+
+## 디버그 빌드 전용 검증 훅
+- `adb shell am start -f 0x20000000 -n com.example.galleryai1/.MainActivity --es debug_search '검색어'` → 실제 `performSearch` 실행, 결과가 logcat `GraphosSearch`
+- `--es debug_dot '문장'` → 문장 임베딩과 모든 사진의 내적 상위 15개를 logcat으로(임계값 조정/교차검증용)

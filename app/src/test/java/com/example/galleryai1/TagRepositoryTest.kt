@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  * [TagRepository]가 쓰는 순수 함수들(사진 삭제 감지 diff, 태그 유사도 상위-K 선별, 임베딩
- * 바이트 packing)을 검증한다. Room/MobileClipEngine 의존 부분은 안드로이드 계측 테스트 영역이라
+ * 바이트 packing)을 검증한다. Room/GraphosEngine 의존 부분은 안드로이드 계측 테스트 영역이라
  * 여기서는 다루지 않는다(이 프로젝트의 다른 순수 함수 테스트들과 같은 방침).
  */
 class TagRepositoryTest {
@@ -137,5 +137,41 @@ class TagRepositoryTest {
         val clipMatches = listOf(tag("skis", floatArrayOf(1f, 0f)) to 0.24f, tag("dolphin", floatArrayOf(1f, 0f)) to 0.27f)
         val result = suppressYoloCompetingClipTags(clipMatches, emptyMap(), fakeCocoMap)
         assertEquals(listOf("skis", "dolphin"), result.map { it.first.tagNameEn })
+    }
+
+    @Test
+    fun `모델 교체 직후 차원이 다른 태그 임베딩은 비교하지 않고 건너뛴다`() {
+        // 512차원(구 MobileCLIP) 태그가 남아 있어도 768차원 사진 임베딩과 비교하다 인덱스 예외가 나면 안 된다.
+        val photo = FloatArray(4) { 0.5f }
+        val tags = listOf(tag("old", FloatArray(2) { 0.7f }), tag("new", FloatArray(4) { 0.5f }))
+        val result = topMatchingTags(photo, tags, topK = 5, threshold = 0.1f)
+        assertEquals(listOf("new"), result.map { it.first.tagNameEn })
+    }
+
+    @Test
+    fun `벡터 결과 - 컷오프는 제외 전 최고점 기준, 제외 대상은 결과에서만 빠진다`() {
+        // 실측 "사람이 안 보이는 바다": 1위(사람 있는 밤 호수 0.135)가 기준 → 0.105 이상 중 그 사진만 뺀다.
+        val scored = listOf("night" to 0.135f, "turtle" to 0.133f, "dolphin" to 0.125f, "blue" to 0.106f, "flower" to 0.099f)
+        assertEquals(listOf("turtle", "dolphin", "blue"), selectVectorResults(scored, setOf("night"), 0.05f, 0.03f, 60))
+        // 1위가 빠져도 기준이 내려가 0.099짜리가 새로 끼어들지 않는다.
+        assertEquals(listOf("turtle"), selectVectorResults(scored, setOf("night", "dolphin", "blue"), 0.05f, 0.03f, 60))
+        // 제외가 없으면 기존과 같다(0.105 이상).
+        assertEquals(listOf("night", "turtle", "dolphin", "blue"), selectVectorResults(scored, emptySet(), 0.05f, 0.03f, 60))
+    }
+
+    @Test
+    fun `벡터 결과 - 하한과 개수 제한, 전부 제외되면 빈 목록`() {
+        val scored = listOf("a" to 0.06f, "b" to 0.04f)
+        assertEquals(listOf("a"), selectVectorResults(scored, emptySet(), 0.05f, 0.03f, 60))
+        assertEquals(listOf("a"), selectVectorResults(listOf("a" to 0.2f, "b" to 0.19f), emptySet(), 0.05f, 0.03f, 1))
+        assertEquals(emptyList<String>(), selectVectorResults(scored, setOf("a", "b"), 0.05f, 0.03f, 60))
+    }
+
+    @Test
+    fun `Tier1이 제외로 전부 빠지면 벡터 검색으로 넘어간다`() {
+        assertEquals(true, needsVectorFallback(setOf("night"), setOf("night"), stillWorking = false))
+        assertEquals(true, needsVectorFallback(emptySet(), emptySet(), stillWorking = false))
+        assertEquals(false, needsVectorFallback(setOf("night", "sea"), setOf("night"), stillWorking = false))
+        assertEquals(false, needsVectorFallback(setOf("night"), setOf("night"), stillWorking = true))
     }
 }
