@@ -3,6 +3,8 @@ package com.example.galleryai1
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.media.ExifInterface
@@ -47,7 +49,16 @@ class MainActivity : ComponentActivity() {
         private const val MENU_EXPORT_SEARCH_LOG = 1
         private const val MENU_RESUME_TAGGING = 2
         private const val DUPLICATE_SUBMIT_WINDOW_MS = 700L
+        // 디버그 빌드 전용: `adb shell am start -n com.example.galleryai1/.MainActivity --es debug_search "검색어"`
+        // 로 검색을 주입한다(에뮬레이터 한글 키보드 자동화가 불안정해서 — 검색 경로는 performSearch 그대로).
+        // 결과는 logcat 태그 DEBUG_SEARCH_LOG_TAG로 남는다. 릴리스(디버그 불가) 빌드에선 무시된다.
+        private const val EXTRA_DEBUG_SEARCH = "debug_search"
+        private const val DEBUG_SEARCH_LOG_TAG = "GraphosSearch"
     }
+
+    private val isDebuggableBuild: Boolean by lazy { (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 }
+    // 사진 목록이 아직 안 불러와졌을 때 들어온 디버그 검색어(로딩 끝나면 실행).
+    private var pendingDebugSearch: String? = null
 
     private var lastSubmittedQuery: String? = null
     private var lastSubmittedAtMs = 0L
@@ -165,7 +176,24 @@ class MainActivity : ComponentActivity() {
             taggingBanner.visibility = View.GONE
         }
 
+        pendingDebugSearch = debugSearchQuery(intent)
         checkGalleryPermissions()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val query = debugSearchQuery(intent) ?: return
+        if (currentPhotos().isEmpty()) pendingDebugSearch = query else runDebugSearch(query)
+    }
+
+    private fun debugSearchQuery(intent: Intent?): String? =
+        if (isDebuggableBuild) intent?.getStringExtra(EXTRA_DEBUG_SEARCH)?.takeIf { it.isNotBlank() } else null
+
+    private fun runDebugSearch(query: String) {
+        if (currentTab != Tab.PHOTOS) selectTab(Tab.PHOTOS)
+        enterSearchMode()
+        etSearchQuery.setText(query)
+        performSearch(query)
     }
 
     // 상단 ⋯ 버튼(예전엔 아무 동작도 연결 안 된 상태였음).
@@ -653,6 +681,7 @@ class MainActivity : ComponentActivity() {
 
         fun renderResults(stillWorking: Boolean) {
             if (generation != searchGeneration) return
+            var usedTier2 = false
             val baseUris: Set<String> = if (includeAll) {
                 analyzedUris.toSet()
             } else {
@@ -660,11 +689,22 @@ class MainActivity : ComponentActivity() {
                 // 아직 태깅 중인 사진이 있으면 Tier1이 비어도 성급하게 Tier2로 넘어가지 않는다
                 // (전부 끝난 뒤에야 "정말 태그로는 못 찾음"을 확정할 수 있다). Tier2는 CLIP이 부정문을
                 // 이해 못 하므로 제외 표현을 걷어낸 includeText로만 돌리고, 제외는 아래에서 태그로 처리한다.
-                if (tier1.isNotEmpty() || stillWorking) tier1 else TagRepository.vectorSearch(this, includeText).toSet()
+                if (tier1.isNotEmpty() || stillWorking) tier1 else {
+                    usedTier2 = true
+                    TagRepository.vectorSearch(this, includeText).toSet()
+                }
             }
             val excludedUris = TagRepository.findUrisMatchingAnyTerm(this, excludedTagTerms)
             val finalUris = baseUris - excludedUris
             val results = allPhotos.filter { finalUris.contains(it.uri.toString()) }
+            if (!stillWorking && isDebuggableBuild) {
+                android.util.Log.d(
+                    DEBUG_SEARCH_LOG_TAG,
+                    "include='$includeText' excluded=$excludedTerms excludedTagTerms=$excludedTagTerms " +
+                        "includeAll=$includeAll tier2=$usedTier2 groups=$conceptGroups base=${baseUris.size} removed=${(baseUris intersect excludedUris).size} " +
+                        "count=${results.size} ids=${results.map { it.uri.lastPathSegment }}"
+                )
+            }
             mainHandler.post {
                 if (generation != searchGeneration) return@post
                 galleryAdapter?.updateItems(results)
@@ -758,6 +798,7 @@ class MainActivity : ComponentActivity() {
                 galleryItems.addAll(items)
                 setupRecyclerView()
                 updatePhotoCount()
+                pendingDebugSearch?.let { pendingDebugSearch = null; runDebugSearch(it) }
             }
 
             // 지금 사진첩에 실제로 존재하는 사진을 Room에 등록하고, 삭제된 사진의 태깅 데이터를 정리한다.
