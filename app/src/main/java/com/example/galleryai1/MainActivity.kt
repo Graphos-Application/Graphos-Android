@@ -692,19 +692,19 @@ class MainActivity : ComponentActivity() {
             var usedTier2 = false
             // Tier2 결과는 유사도 순서(가장 비슷한 사진이 먼저)를 유지한다. Tier1(태그)/제외 전용 검색은 기존처럼 날짜순.
             var tier2Ranking: List<String>? = null
+            val excludedUris = TagRepository.findUrisMatchingAnyTerm(this, excludedTagTerms)
             val baseUris: Set<String> = if (includeAll) {
                 analyzedUris.toSet()
             } else {
                 val tier1 = TagRepository.findMatchingUris(this, conceptGroups)
-                // 아직 태깅 중인 사진이 있으면 Tier1이 비어도 성급하게 Tier2로 넘어가지 않는다
-                // (전부 끝난 뒤에야 "정말 태그로는 못 찾음"을 확정할 수 있다). Tier2는 CLIP이 부정문을
-                // 이해 못 하므로 제외 표현을 걷어낸 includeText로만 돌리고, 제외는 아래에서 태그로 처리한다.
-                if (tier1.isNotEmpty() || stillWorking) tier1 else {
+                // Tier1에서 제외 대상을 빼고 남는 게 없을 때만 Tier2로 넘어간다(needsVectorFallback 참고 —
+                // 태깅 중이면 미룸). Tier2 모델도 부정문을 이해 못 하므로 제외 표현을 걷어낸 includeText로만
+                // 돌리고, 제외 대상은 결과에서 뺀다(컷오프 기준점은 제외 전 전체 최고점 — selectVectorResults 참고).
+                if (!needsVectorFallback(tier1, excludedUris, stillWorking)) tier1 else {
                     usedTier2 = true
-                    TagRepository.vectorSearch(this, includeText).also { tier2Ranking = it }.toSet()
+                    TagRepository.vectorSearch(this, includeText, excludedUris).also { tier2Ranking = it }.toSet()
                 }
             }
-            val excludedUris = TagRepository.findUrisMatchingAnyTerm(this, excludedTagTerms)
             val finalUris = baseUris - excludedUris
             val results = tier2Ranking?.let { ranked ->
                 val byUri = allPhotos.associateBy { it.uri.toString() }

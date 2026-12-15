@@ -389,12 +389,8 @@ object TagRepository {
      * 컷오프는 max(0.05, 최고점 - 0.03)([VECTOR_SEARCH_RELATIVE_MARGIN] 참고).
      * 반환 목록은 유사도 내림차순이다 — 화면도 이 순서로 보여준다(MainActivity.runSearch).
      */
-    fun vectorSearch(context: Context, queryText: String): List<String> =
-        rankByText(context, queryText).let { scored ->
-            val best = scored.firstOrNull()?.second ?: return emptyList()
-            val cutoff = maxOf(VECTOR_SEARCH_FLOOR, best - VECTOR_SEARCH_RELATIVE_MARGIN)
-            scored.asSequence().filter { it.second >= cutoff }.take(VECTOR_SEARCH_TOP_K).map { it.first }.toList()
-        }
+    fun vectorSearch(context: Context, queryText: String, excludeUris: Set<String> = emptySet()): List<String> =
+        selectVectorResults(rankByText(context, queryText), excludeUris, VECTOR_SEARCH_FLOOR, VECTOR_SEARCH_RELATIVE_MARGIN, VECTOR_SEARCH_TOP_K)
 
     /** [queryText] 임베딩과 모든 분석된 사진의 유사도(내림차순). 아직 재분석 안 된 구 모델(512차원) 임베딩은 건너뛴다. */
     fun rankByText(context: Context, queryText: String): List<Pair<String, Float>> {
@@ -505,6 +501,39 @@ internal fun topMatchingTags(
         .take(topK)
         .toList()
 }
+
+/**
+ * Tier2 결과 고르기(순수 로직): 전체 사진 중 최고점을 기준으로 max([floor], 최고점 - [relativeMargin]) 이상을
+ * 고른 뒤, [excludeUris](제외 검색으로 빠질 사진)를 빼고 유사도 내림차순으로 최대 [topK]개.
+ * 최고점은 일부러 제외 **전** 전체에서 잡는다 — 제외 후 남은 것 기준으로 잡아 봤더니, 맞는 사진이 없는
+ * 질의("인물 없는 풍경")에서 1위(사람 사진)가 빠지며 기준이 내려가 결과가 13장→32장으로 늘었다(2026-12-15
+ * 에뮬레이터). "사람이 안 보이는 바다"는 어느 쪽이든 같은 3장이 나온다.
+ */
+internal fun selectVectorResults(
+    scored: List<Pair<String, Float>>,
+    excludeUris: Set<String>,
+    floor: Float,
+    relativeMargin: Float,
+    topK: Int
+): List<String> {
+    val best = scored.maxOfOrNull { it.second } ?: return emptyList()
+    val cutoff = maxOf(floor, best - relativeMargin)
+    return scored.asSequence()
+        .filter { it.second >= cutoff && it.first !in excludeUris }
+        .sortedByDescending { it.second }
+        .take(topK)
+        .map { it.first }
+        .toList()
+}
+
+/**
+ * Tier1(태그) 결과에서 제외 대상을 뺐더니 남는 게 없으면 Tier2(벡터 검색)로 넘어간다(순수 로직).
+ * 예전엔 Tier1이 비어 있을 때만 넘어가서, "사람이 안 보이는 바다"처럼 '바다' 태그가 붙은 사진이 마침
+ * 사람 사진 1장뿐이면 그게 제외되며 0건으로 끝났다. 태깅이 아직 진행 중이면([stillWorking]) 결론을
+ * 미룬다(끝난 뒤에야 "정말 태그로는 못 찾음"을 확정할 수 있음).
+ */
+internal fun needsVectorFallback(tier1: Set<String>, excludedUris: Set<String>, stillWorking: Boolean): Boolean =
+    !stillWorking && (tier1 - excludedUris).isEmpty()
 
 /**
  * YOLO가 담당하는 개념(COCO 매핑)인데 이번 사진에서 YOLO가 "없음"으로 판정한(신뢰도 [YoloEngine.MIN_CONFIDENCE]

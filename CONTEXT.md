@@ -43,7 +43,8 @@
 ## 아직 안 된 것
 - iOS의 바코드→"barcode" 라벨(기프티콘 검색) 미이식 — 새 태깅 모델 결정 후 판단
 - 제외 검색은 태그 기반이라, 사람이 보여도 "사람" 태그가 없는 사진(예: 우산 사이 작은 인물)은 제외되지 않음. SigLIP 2도 부정문은 이해 못 함("강아지 없는 사진" ≈ "강아지")
-- Tier1(태그) 결과가 있으면 Tier2(벡터)를 안 돌림 — 태그가 틀리게 붙은 사진 1장만 나오거나, 그 1장이 제외돼 0건이 되는 경우 있음
+- Tier1(태그) 결과가 있으면 Tier2(벡터)를 안 돌림 — 태그가 틀리게 붙은 사진 1장만 나오는 경우 있음. 단 Tier1이 제외 후 0건이면 Tier2로 넘어감(`needsVectorFallback`, 2026-12-15)
+- 맞는 사진이 아예 없는 질의("공원", "풍경")는 Tier2 점수가 평평해 10~20장이 나옴
 
 ## 디버그 빌드 전용 검증 훅
 - `adb shell am start -f 0x20000000 -n com.example.galleryai1/.MainActivity --es debug_search '검색어'` → 실제 `performSearch` 실행, 결과가 logcat `GraphosSearch`

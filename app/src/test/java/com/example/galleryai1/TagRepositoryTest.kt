@@ -147,4 +147,31 @@ class TagRepositoryTest {
         val result = topMatchingTags(photo, tags, topK = 5, threshold = 0.1f)
         assertEquals(listOf("new"), result.map { it.first.tagNameEn })
     }
+
+    @Test
+    fun `벡터 결과 - 컷오프는 제외 전 최고점 기준, 제외 대상은 결과에서만 빠진다`() {
+        // 실측 "사람이 안 보이는 바다": 1위(사람 있는 밤 호수 0.135)가 기준 → 0.105 이상 중 그 사진만 뺀다.
+        val scored = listOf("night" to 0.135f, "turtle" to 0.133f, "dolphin" to 0.125f, "blue" to 0.106f, "flower" to 0.099f)
+        assertEquals(listOf("turtle", "dolphin", "blue"), selectVectorResults(scored, setOf("night"), 0.05f, 0.03f, 60))
+        // 1위가 빠져도 기준이 내려가 0.099짜리가 새로 끼어들지 않는다.
+        assertEquals(listOf("turtle"), selectVectorResults(scored, setOf("night", "dolphin", "blue"), 0.05f, 0.03f, 60))
+        // 제외가 없으면 기존과 같다(0.105 이상).
+        assertEquals(listOf("night", "turtle", "dolphin", "blue"), selectVectorResults(scored, emptySet(), 0.05f, 0.03f, 60))
+    }
+
+    @Test
+    fun `벡터 결과 - 하한과 개수 제한, 전부 제외되면 빈 목록`() {
+        val scored = listOf("a" to 0.06f, "b" to 0.04f)
+        assertEquals(listOf("a"), selectVectorResults(scored, emptySet(), 0.05f, 0.03f, 60))
+        assertEquals(listOf("a"), selectVectorResults(listOf("a" to 0.2f, "b" to 0.19f), emptySet(), 0.05f, 0.03f, 1))
+        assertEquals(emptyList<String>(), selectVectorResults(scored, setOf("a", "b"), 0.05f, 0.03f, 60))
+    }
+
+    @Test
+    fun `Tier1이 제외로 전부 빠지면 벡터 검색으로 넘어간다`() {
+        assertEquals(true, needsVectorFallback(setOf("night"), setOf("night"), stillWorking = false))
+        assertEquals(true, needsVectorFallback(emptySet(), emptySet(), stillWorking = false))
+        assertEquals(false, needsVectorFallback(setOf("night", "sea"), setOf("night"), stillWorking = false))
+        assertEquals(false, needsVectorFallback(setOf("night"), setOf("night"), stillWorking = true))
+    }
 }
