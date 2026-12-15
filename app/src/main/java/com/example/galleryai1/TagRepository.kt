@@ -3,7 +3,6 @@ package com.example.galleryai1
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import org.json.JSONArray
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -13,7 +12,7 @@ import java.util.concurrent.Executors
 /**
  * MobileCLIP 기반 태깅/검색의 저장소·오케스트레이션 레이어. 기존 `LabelStore`(SharedPreferences
  * JSON) + `AutoTagger`/`PreciseTagger`/`FaceTagger`/`AiCaptioner`/`AiPromptTagger`의 역할을
- * Room DB(setting.md의 `PhotoAlbum`/`TagMaster`/`PhotoTagMap` 3테이블) + [MobileClipEngine]
+ * Room DB(setting.md의 `PhotoAlbum`/`TagMaster`/`PhotoTagMap` 3테이블) + 비전-언어 모델(현재 [GraphosEngine])
  * 하나로 합쳤다.
  *
  * Room DAO 호출은 메인 스레드에서 하면 예외가 나므로, 이 object는 자체 단일 스레드 executor를
@@ -32,13 +31,23 @@ object TagRepository {
     // — 0.20까지 올려봤더니 animal(0.197)처럼 정답인데 애매하게 걸치는 것까지 잘려서 0.18로 낮췄다.
     // 여전히 사진 규모가 늘면 더 튜닝이 필요할 수 있는 값이라 상수로 분리해 뒀다.
     // [[galleryai1-mobileclip-migration]] 메모 참고.
-    private const val TOP_K_PER_PHOTO = 6
-    private const val SIMILARITY_THRESHOLD = 0.18f
+    //
+    // 2026-12-15: Graphos 한국어 SigLIP 2로 교체하면서 다시 잡았다(MobileCLIP 0.18/0.08/6 → 0.11/0.02/4).
+    // SigLIP 2는 정답 점수가 0.10~0.17에 몰려 있어 MobileCLIP 값으론 태그가 거의 안 붙는다. 43장
+    // 정답지(tools/ground_truth.json)로 YOLO 억제·병합까지 포함한 파이프라인을 시뮬레이션해서
+    // (tools/simulate_tagging_thresholds.py) 고른 값 — 0.10이면 recall은 97.6%로 기존과 같지만
+    // precision이 58.6%로 떨어지고, 0.11이면 recall 95.1%/precision 65.8%(F1 최고)라 후자를 택했다.
+    private const val TOP_K_PER_PHOTO = 4
+    private const val SIMILARITY_THRESHOLD = 0.11f
     // 절대 임계값만 쓰면 "1위는 확실한데 그 뒤로 애매하게 걸치는 태그들이 줄줄이 딸려오는" 문제를
     // 못 막는다(사용자가 실제로 지적한 사례). 1위 태그와 코사인 유사도 차이가 이 값보다 크게 나는
     // 후보는 임계값을 넘겨도 버린다.
-    private const val RELATIVE_MARGIN = 0.08f
+    private const val RELATIVE_MARGIN = 0.02f
     private const val VECTOR_SEARCH_TOP_K = 60
+    // Tier2 벡터 검색 컷오프: max(0.05, 최고점 - 0.09) — 모델 가이드(GRAPHOS_ONNX_MODEL_GUIDE.md) 권장값.
+    private const val VECTOR_SEARCH_FLOOR = 0.05f
+    private const val VECTOR_SEARCH_RELATIVE_MARGIN = 0.09f
+    private const val EMBEDDING_BYTES = GraphosEngine.EMBED_DIM * 4
 
     // 태깅 로직(임계값/후보 제외 목록 등)을 바꿀 때마다 올린다 — PhotoAlbumEntity.taggingVersion과
     // 비교해서, 이미 분석된 사진도 앱 데이터 초기화 없이 자동으로 재분석되게 한다.
@@ -84,7 +93,10 @@ object TagRepository {
     // (그릇/음식 사진엔 거의 항상 테이블이 있다) 일부러 안 뺐다 — ground_truth.json도 이 사진들에
     // "테이블" 등을 정답 보너스로 보정해서, 이번 변경 전 진짜 precision이 45.8%가 아니라
     // 59.0%였음을 먼저 확인한 뒤에 이 변경을 넣었다([[galleryai1-yolo-hybrid-tagging]] 참고).
-    private const val TAGGING_VERSION = 12
+    // 2026-12-15: 12→13. 태깅/검색 모델을 MobileCLIP(512차원) → Graphos 한국어 SigLIP 2(768차원)로
+    // 교체([GraphosEngine]). 사진 임베딩 차원 자체가 바뀌므로 전부 다시 분석해야 한다. 태그 임베딩은
+    // [ensureSeeded]가 tagId를 유지한 채 제자리 UPDATE로 바꾼다(사용자 라벨/REJECTED/검색 기록 보존).
+    private const val TAGGING_VERSION = 13
 
     // 제로샷 모델이 구체적 사물보다 훨씬 취약한 추상적 기분/상태/장면 서술어 — 사진 내용과 무관하게
     // 이것저것에 다 걸려서 자동 태깅 후보에서 아예 뺐다. 검색어 동의어 사전(SearchSynonyms)에는
@@ -155,7 +167,7 @@ object TagRepository {
         val embedding: FloatArray
         val yoloDetections: Map<String, Float>
         try {
-            embedding = MobileClipEngine.embedImage(context, bitmap)
+            embedding = GraphosEngine.embedImage(context, bitmap)
             // 2026-09-07: YoloEngine 추가 — MobileCLIP 제로샷은 "사람" 같은 흔한 개념에 구조적으로
             // 약해서(실기기 실측 0.14~0.17, 임계값 0.18 문턱을 못 넘음), COCO로 전용 훈련된 소형
             // 탐지기를 나란히 돌려 [COCO_TO_TAG_EN]에 있는 클래스만 보강한다. 같은 비트맵을
@@ -254,23 +266,12 @@ object TagRepository {
             val looksKorean = label.any { it in '가'..'힣' }
             if (looksKorean) {
                 TranslationTagger.translateToEnglish(context, label) { translated ->
+                    // 번역은 영문 태그명(tagNameEn, 영문 검색어 매칭용 키)을 만드는 데만 쓴다. 2026-09-07
+                    // "길가" 사고(번역 실패 시 한글을 영어 전용 MobileCLIP에 넣어 엉뚱한 임베딩이 전체 태그 풀을
+                    // 오염시킨 일) 때문에 번역 실패 시 태그 추가를 보류했었지만, 지금 모델(SigLIP 2)은 한국어로
+                    // 학습돼 한글 태그명 자체로 정상 임베딩이 나온다 — 번역이 안 되면 한글 원문을 키로 쓰고 진행한다.
                     val en = translated?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
-                    if (en == null) {
-                        // 번역 모델이 아직 준비 안 됐거나 실패한 경우: 예전엔 번역 없이 한글 원문을
-                        // 그대로 "영어" 태그명으로 써서 MobileCLIP 텍스트 인코더(영어 전용)에 넣었는데,
-                        // 이러면 의미 없는 임베딩이 나오고 그게 우연히 거의 모든 사진과 비정상적으로
-                        // 높은 유사도를 갖게 돼서 그 태그가 전혀 상관없는 사진들에도 AI 태그로 계속
-                        // 잘못 붙는 버그가 실기기에서 실제로 발생했다(2026-09-07, "길가" 태그 사례 —
-                        // [[galleryai1-s24-realdevice-session]] 참고, tag_master는 모든 사진의 자동
-                        // 태깅에 공유되는 풀이라 한 번 나쁜 임베딩이 들어가면 전체를 오염시킨다).
-                        // 조용히 폴백하는 대신 태그 추가를 보류하고 사용자에게 알린다 — 번역 모델은
-                        // 보통 몇 초~몇 분 내로 다운로드가 끝나므로 잠시 후 재시도하면 된다.
-                        mainHandler.post {
-                            Toast.makeText(context, "번역 모델을 준비하고 있어요. 잠시 후 다시 시도해주세요.", Toast.LENGTH_SHORT).show()
-                        }
-                        postUserLabels(context, photoUri, onDone)
-                        return@translateToEnglish
-                    }
+                        ?: label.lowercase(Locale.ROOT)
                     executor.execute { finishAddUserLabel(context, db, photoUri, label, en, onDone) }
                 }
             } else {
@@ -281,7 +282,7 @@ object TagRepository {
 
     private fun finishAddUserLabel(context: Context, db: AppDatabase, photoUri: String, ko: String, en: String, onDone: (List<String>) -> Unit) {
         val tag = db.tagMasterDao().findByEn(en) ?: run {
-            val embedding = MobileClipEngine.embedText(context, "a photo of $en")
+            val embedding = GraphosEngine.embedTag(context, ko, en)
             val created = TagMasterEntity(tagNameEn = en, tagNameKo = ko, embedding = embeddingToBytes(embedding))
             val id = db.tagMasterDao().insert(created)
             invalidateTagCache()
@@ -328,7 +329,7 @@ object TagRepository {
     private fun backfillTagAcrossPhotos(context: Context, db: AppDatabase, tag: TagMasterEntity) {
         executor.execute {
             val tagEmbedding = bytesToEmbedding(tag.embedding)
-            val rows = db.photoAlbumDao().getAllEmbeddings()
+            val rows = db.photoAlbumDao().getAllEmbeddings().filter { it.embedding.size == EMBEDDING_BYTES }
             val mappings = rows.mapNotNull { row ->
                 val sim = cosineSimilarityOfNormalized(tagEmbedding, bytesToEmbedding(row.embedding))
                 if (sim >= SIMILARITY_THRESHOLD) PhotoTagMapEntity(row.photoUri, tag.tagId, sim, TagSource.AI) else null
@@ -379,39 +380,41 @@ object TagRepository {
      * Tier2: 태그 인덱스에 걸리는 게 하나도 없을 때, 검색어 문장 전체를 임베딩해서 사진 임베딩과
      * 코사인 유사도로 랭킹한다.
      *
-     * 2026-09-14: 한글 원문을 그대로 넣기 전에 먼저 영어로 번역한다(`TranslationTagger.translateToEnglishBlocking`).
-     * `tools/search_harness.py`로 실측한 결과, MobileCLIP 텍스트 인코더가 영어 전용 바이트 레벨
-     * BPE라 한글 문장이 조금만 길어져도 의미 없는 바이트 조각으로 쪼개져서 서로 무관한 질의끼리
-     * 코사인 유사도가 0.93~0.98(사실상 구분 불가)로 수렴하는 걸 확인했다 — "오랑우탄 사진"이
-     * 실제 오랑우탄 사진을 전혀 못 찾고 매번 같은 사진 몇 장으로만 수렴함. 영어로 번역해서
-     * 넣으면("orangutan photo") 정답 사진이 1위로 올라옴을 같은 방법으로 확인함. Tier1 경로
-     * (`SearchSynonyms.expandGrouped`/`TranslationTagger.expandToConceptGroups`)엔 이미 번역이
-     * 연결돼 있었는데 Tier2만 빠져 있었던 것 — 번역 실패/미준비 시엔 원문 그대로 쓰던 기존 동작으로
-     * 조용히 폴백한다(다른 곳과 동일한 "되면 보강, 안 되면 기존 방식" 원칙).
+     * 2026-12-15: 한국어 SigLIP 2로 바꾸면서 번역을 뺐다 — 2026-09-14엔 MobileCLIP이 영어 전용이라 한글
+     * 문장끼리 유사도가 0.93~0.98로 뭉개져서 ML Kit 번역을 끼웠는데, 지금 모델은 한국어 문장으로 학습돼
+     * 원문을 그대로 넣는 게 맞다. 부정문은 이 모델도 이해 못 하므로("강아지 없는 사진" ≈ "강아지")
+     * 호출부가 제외 표현을 걷어낸 includeText만 넘긴다.
+     * 컷오프는 모델 가이드 권장대로 max(0.05, 최고점 - 0.09).
      */
-    fun vectorSearch(context: Context, queryText: String): List<String> {
+    fun vectorSearch(context: Context, queryText: String): List<String> =
+        rankByText(context, queryText).let { scored ->
+            val best = scored.firstOrNull()?.second ?: return emptyList()
+            val cutoff = maxOf(VECTOR_SEARCH_FLOOR, best - VECTOR_SEARCH_RELATIVE_MARGIN)
+            scored.asSequence().filter { it.second >= cutoff }.take(VECTOR_SEARCH_TOP_K).map { it.first }.toList()
+        }
+
+    /** [queryText] 임베딩과 모든 분석된 사진의 유사도(내림차순). 아직 재분석 안 된 구 모델(512차원) 임베딩은 건너뛴다. */
+    fun rankByText(context: Context, queryText: String): List<Pair<String, Float>> {
         if (!SearchSynonyms.hasMeaningfulContent(queryText)) return emptyList()
         val db = AppDatabase.getInstance(context)
-        val translated = TranslationTagger.translateToEnglishBlocking(context, queryText)
-        val queryEmbedding = MobileClipEngine.embedText(context, translated ?: queryText)
-        val rows = db.photoAlbumDao().getAllEmbeddings()
-        return rows.asSequence()
+        val queryEmbedding = GraphosEngine.embedText(context, queryText.trim())
+        return db.photoAlbumDao().getAllEmbeddings()
+            .filter { it.embedding.size == EMBEDDING_BYTES }
             .map { it.photoUri to cosineSimilarityOfNormalized(queryEmbedding, bytesToEmbedding(it.embedding)) }
-            .filter { it.second >= SIMILARITY_THRESHOLD }
             .sortedByDescending { it.second }
-            .take(VECTOR_SEARCH_TOP_K)
-            .map { it.first }
-            .toList()
     }
 
     // ---------- TagMaster 씨앗 데이터 ----------
 
-    /** `assets/mobileclip/seed_tags.json`(SearchSynonyms 사전 기반, 미리 계산된 임베딩)으로 TagMaster를 채운다. */
+    /**
+     * `assets/graphos/seed_tags.json`(SearchSynonyms 사전 기반, SigLIP 2로 미리 계산한 임베딩 —
+     * tools/generate_graphos_seed_embeddings.py)으로 TagMaster를 채운다.
+     */
     private fun ensureSeeded(context: Context, db: AppDatabase) {
         if (seeded) return
         synchronized(this) {
             if (seeded) return
-            val json = context.applicationContext.assets.open("mobileclip/seed_tags.json")
+            val json = context.applicationContext.assets.open("graphos/seed_tags.json")
                 .bufferedReader(Charsets.UTF_8).use { it.readText() }
             val arr = JSONArray(json)
             // 2026-09-07 이전엔 tag_master가 완전히 비어있을 때(count()==0)만 씨앗을 넣었는데, 그러면
@@ -422,15 +425,26 @@ object TagRepository {
             // 목록을 다시 시도해도 안전하다 — 최초 1회 전체 삽입과 이후의 "새로 추가된 개념만 보강"이
             // 이 한 루프로 같이 처리된다. 134개(→146개)를 한 건씩 따로 INSERT하면 그만큼 디스크
             // 커밋이 따로 일어나므로 트랜잭션 하나로 묶어서 커밋 횟수를 줄인다.
+            val seededEn = HashSet<String>()
             db.runInTransaction {
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
                     val ko = obj.getString("ko")
                     val en = obj.getString("en").lowercase(Locale.ROOT)
                     val embArr = obj.getJSONArray("emb")
-                    val emb = FloatArray(embArr.length()) { embArr.getDouble(it).toFloat() }
-                    db.tagMasterDao().insert(TagMasterEntity(tagNameEn = en, tagNameKo = ko, embedding = embeddingToBytes(emb)))
+                    val emb = embeddingToBytes(FloatArray(embArr.length()) { embArr.getDouble(it).toFloat() })
+                    db.tagMasterDao().insert(TagMasterEntity(tagNameEn = en, tagNameKo = ko, embedding = emb))
+                    // 2026-12-15 모델 교체: 이미 있던 씨앗 태그는 IGNORE로 스킵되므로 예전(MobileCLIP 512차원)
+                    // 임베딩이 남는다 — tagId를 유지한 채 임베딩만 제자리 UPDATE(삭제·재삽입하면 CASCADE로
+                    // 그 태그에 걸린 사용자 라벨/REJECTED가 지워진다). 같은 en이 여러 번 나오면 첫 항목 값을 쓴다.
+                    if (seededEn.add(en)) db.tagMasterDao().updateEmbeddingByEn(en, emb)
                 }
+            }
+            // 씨앗에 없는 태그(사용자가 직접 만든 태그)도 예전 모델 임베딩이면 새 텍스트 인코더로 다시 계산한다.
+            val staleUserTags = db.tagMasterDao().getAll().filter { it.embedding.size != EMBEDDING_BYTES }
+            for (tag in staleUserTags) {
+                val emb = GraphosEngine.embedTag(context, tag.tagNameKo, tag.tagNameEn)
+                db.tagMasterDao().updateEmbedding(tag.tagId, embeddingToBytes(emb))
             }
             // 이전 버전에서 이미 씨앗이 들어간 기기에도 적용되도록 매번 정리한다(제외 목록이 몇 개
             // 안 돼서 가볍다) — CASCADE로 이미 사진에 붙어있던 노이즈 태그 매핑까지 같이 지워진다.
@@ -477,6 +491,7 @@ internal fun topMatchingTags(
     relativeMargin: Float = Float.MAX_VALUE
 ): List<Pair<TagMasterEntity, Float>> {
     val aboveThreshold = tags.asSequence()
+        .filter { it.embedding.size == embedding.size * 4 } // 모델 교체 직후 차원이 다른 임베딩은 비교하지 않는다
         .map { it to cosineSimilarityOfNormalized(embedding, bytesToEmbedding(it.embedding)) }
         .filter { it.second >= threshold }
         .toList()
@@ -517,7 +532,7 @@ internal fun suppressYoloCompetingClipTags(
     }
 }
 
-/** 512차원 float 임베딩을 Room BLOB 컬럼에 저장하기 위한 바이트 배열로 packing한다(리틀 엔디언 float32 x N). */
+/** float 임베딩(현재 768차원)을 Room BLOB 컬럼에 저장하기 위한 바이트 배열로 packing한다(리틀 엔디언 float32 x N). */
 internal fun embeddingToBytes(v: FloatArray): ByteArray {
     val buffer = ByteBuffer.allocate(v.size * 4).order(ByteOrder.LITTLE_ENDIAN)
     for (x in v) buffer.putFloat(x)

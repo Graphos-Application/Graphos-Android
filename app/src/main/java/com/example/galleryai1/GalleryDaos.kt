@@ -58,6 +58,13 @@ interface TagMasterDao {
     @Query("SELECT * FROM tag_master WHERE tagNameEn = :en LIMIT 1")
     fun findByEn(en: String): TagMasterEntity?
 
+    /** 모델 교체 시 태그 임베딩만 제자리 갱신(tagId 유지 → 이 태그에 걸린 USER/REJECTED 매핑 보존). */
+    @Query("UPDATE tag_master SET embedding = :embedding WHERE tagNameEn = :en")
+    fun updateEmbeddingByEn(en: String, embedding: ByteArray): Int
+
+    @Query("UPDATE tag_master SET embedding = :embedding WHERE tagId = :tagId")
+    fun updateEmbedding(tagId: Long, embedding: ByteArray): Int
+
     /** 자동 태깅 후보에서 제외하기로 한 태그를 정리한다(CASCADE로 PhotoTagMap에 이미 붙은 것도 같이 지워짐). */
     @Query("DELETE FROM tag_master WHERE tagNameEn IN (:names)")
     fun deleteByEnNames(names: List<String>)

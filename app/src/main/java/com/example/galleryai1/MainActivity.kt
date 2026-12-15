@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
         // 로 검색을 주입한다(에뮬레이터 한글 키보드 자동화가 불안정해서 — 검색 경로는 performSearch 그대로).
         // 결과는 logcat 태그 DEBUG_SEARCH_LOG_TAG로 남는다. 릴리스(디버그 불가) 빌드에선 무시된다.
         private const val EXTRA_DEBUG_SEARCH = "debug_search"
+        // 디버그 빌드 전용: --es debug_dot "문장" → 문장 임베딩과 모든 사진 임베딩의 내적 상위 15개를 로그로(교차검증/임계값 확인용).
+        private const val EXTRA_DEBUG_DOT = "debug_dot"
         private const val DEBUG_SEARCH_LOG_TAG = "GraphosSearch"
     }
 
@@ -182,6 +184,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (isDebuggableBuild) intent.getStringExtra(EXTRA_DEBUG_DOT)?.let { text ->
+            backgroundExecutor.execute {
+                val top = TagRepository.rankByText(this, text).take(15)
+                android.util.Log.d(DEBUG_SEARCH_LOG_TAG, "dot text='$text' top=${top.map { "${Uri.parse(it.first).lastPathSegment}:${"%.4f".format(it.second)}" }}")
+            }
+        }
         val query = debugSearchQuery(intent) ?: return
         if (currentPhotos().isEmpty()) pendingDebugSearch = query else runDebugSearch(query)
     }

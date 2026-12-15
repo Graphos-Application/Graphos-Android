@@ -138,4 +138,13 @@ class TagRepositoryTest {
         val result = suppressYoloCompetingClipTags(clipMatches, emptyMap(), fakeCocoMap)
         assertEquals(listOf("skis", "dolphin"), result.map { it.first.tagNameEn })
     }
+
+    @Test
+    fun `모델 교체 직후 차원이 다른 태그 임베딩은 비교하지 않고 건너뛴다`() {
+        // 512차원(구 MobileCLIP) 태그가 남아 있어도 768차원 사진 임베딩과 비교하다 인덱스 예외가 나면 안 된다.
+        val photo = FloatArray(4) { 0.5f }
+        val tags = listOf(tag("old", FloatArray(2) { 0.7f }), tag("new", FloatArray(4) { 0.5f }))
+        val result = topMatchingTags(photo, tags, topK = 5, threshold = 0.1f)
+        assertEquals(listOf("new"), result.map { it.first.tagNameEn })
+    }
 }
