@@ -70,7 +70,7 @@ object YoloEngine {
     /**
      * 비트맵 한 장에서 COCO 클래스별 최고 신뢰도를 계산한다. [MIN_CONFIDENCE] 미만인 클래스는
      * 아예 안 들어있다(호출부가 매번 80개를 다 걸러낼 필요 없게). 모델 로딩·추론이 무거우니
-     * 백그라운드 스레드에서 호출할 것 — [MobileClipEngine.embedImage]와 같은 스레딩 계약.
+     * 백그라운드 스레드에서 호출할 것 — [GraphosEngine.embedImage]와 같은 스레딩 계약.
      */
     @Synchronized
     fun detect(context: Context, bitmap: Bitmap): Map<String, Float> {
@@ -104,7 +104,7 @@ internal data class LetterboxTransform(
 
 /**
  * YOLO 표준 전처리: 원본 종횡비를 유지한 채(찌그러뜨리지 않고) [targetSize] 정사각형 안에 들어가도록
- * 축소하는 배율·패딩을 계산한다. [MobileClipEngine.preprocessBitmap]의 중앙crop과 달리 YOLO는
+ * 축소하는 배율·패딩을 계산한다. MobileCLIP 시절 전처리(중앙 crop)와 달리 YOLO는
  * 이미지를 자르지 않고 회색(114,114,114)으로 여백을 채운다("레터박싱") — 객체가 잘려나가면 탐지를
  * 놓칠 수 있어서 탐지 모델은 보통 crop 대신 letterbox를 쓴다.
  */

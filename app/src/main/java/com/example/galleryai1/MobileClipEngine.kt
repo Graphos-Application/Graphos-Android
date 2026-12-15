@@ -120,20 +120,7 @@ object MobileClipEngine {
     }
 }
 
-/** 두 벡터가 이미 L2-정규화돼 있다는 전제 하의 코사인 유사도(= 내적). */
-internal fun cosineSimilarityOfNormalized(a: FloatArray, b: FloatArray): Float {
-    var dot = 0f
-    for (i in a.indices) dot += a[i] * b[i]
-    return dot
-}
-
-internal fun l2Normalize(v: FloatArray): FloatArray {
-    var sumSq = 0f
-    for (x in v) sumSq += x * x
-    val norm = sqrt(sumSq)
-    if (norm == 0f) return v.copyOf()
-    return FloatArray(v.size) { v[it] / norm }
-}
+// cosineSimilarityOfNormalized()/l2Normalize()는 GraphosEngine.kt로 옮겼다(두 엔진 공용).
 
 /**
  * MobileCLIP 비전 인코더 입력 형식으로 비트맵을 변환하는 순수 로직: 짧은 변을 [size]로 리사이즈,
