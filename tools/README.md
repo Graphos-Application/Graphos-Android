@@ -8,6 +8,12 @@
   붙어야 함, `accepted`: 붙어도 오답 취급 안 함). 새 사진을 추가할 때마다 여기에 한 줄 추가한다.
 - `measure_tagging_accuracy.py` — Room DB(`gallery_ai.db`)를 열어 `ground_truth.json`과 비교해
   recall/precision/F1을 출력한다.
+- (2026-12-15, SigLIP 2) `graphos_onnx.py` — 앱과 같은 토크나이저/전처리의 파이썬 구현(onnxruntime>=1.23).
+- `generate_graphos_seed_embeddings.py` — `assets/graphos/seed_tags.json`의 태그 임베딩 재생성
+  (태그 추가 시 `{"ko","en","emb":[]}` 항목을 넣고 실행).
+- `simulate_tagging_thresholds.py` — 기기 없이 태깅 임계값/프롬프트 방식을 비교(YOLO 억제·병합까지
+  재현, 기존 MobileCLIP 수치를 정확히 재현해 검증함). `--photos`(adb pull한 사진 폴더) `--db` `--media-ids`.
+- `clip_embed.py`, `search_harness.py`는 MobileCLIP 시절 도구(영어 CLIP 토크나이저 기준).
 
 ## 사용법(에뮬레이터 기준)
 
@@ -212,3 +218,17 @@ fix 적용 후 AND 로직 성공 사례, 새 COCO 개념의 할루시네이션 �
   "하"로 줄어들고, 그 한 글자가 사전에 없어 자동으로 걸러지는 규칙(어간 조각 필터)에 우연히
   맞아떨어져 문장 전체가 깨지지 않음 — "메고"/"없고"처럼 조사 제거 후에도 2글자 이상 남는 동사는
   여전히 Tier1을 깨뜨린다는 점과 대비되는, 규칙 기반 파싱의 "운이 좋으면 통과" 특성을 보여주는 사례.
+
+## 2026-12-15: Graphos 한국어 SigLIP 2 교체 후 재측정
+
+같은 43장, `TAGGING_VERSION` 13(제로샷 임계값 0.11 / 마진 0.02 / 최대 4개, 태그 임베딩 = 한국어명+영문명 앙상블):
+
+| | recall | precision | F1 |
+|---|---|---|---|
+| MobileCLIP v12 (0.18/0.08/6) | 97.6% (40/41) | 60.7% (85/140) | 74.8% |
+| SigLIP 2 v13 (에뮬레이터 실측) | 95.1% (39/41) | 65.8% (77/117)* | 77.8% |
+
+\* 돌고래 사진의 YOLO 오탐 "사람"을 보존 검증용으로 REJECTED 처리해 둔 상태의 값. 그 1건을 빼지 않으면 65.3%(77/118)로
+`simulate_tagging_thresholds.py` 예측과 정확히 같다. 임계값 0.10으로 낮추면 recall 97.6% / precision 58.6%.
+놓친 2건: test_bench(벤치→소파, 기존에도 놓침), KakaoTalk_03(음식 — 사람·그릇·컵은 맞춤).
+
