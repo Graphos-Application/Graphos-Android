@@ -42,6 +42,8 @@ object SearchSynonyms {
 
         // 사람
         "사람" to listOf("person", "people", "human"),
+        // 2026-12-15: "인물 없는 풍경"에서 "인물"이 사전에 없어 제외가 안 걸리던 버그 — "사람"과 같은 태그로 연결.
+        "인물" to listOf("person", "people", "human"),
         "아기" to listOf("baby", "child"),
         "가족" to listOf("family", "people"),
 
