@@ -54,8 +54,8 @@ object GraphosEngine {
     private val imageLock = Any()
     private val textLock = Any()
     private var imageSession: OrtSession? = null
-    private var textSession: OrtSession? = null
-    private var tokenizer: GraphosTokenizer? = null
+    @Volatile private var textSession: OrtSession? = null
+    @Volatile private var tokenizer: GraphosTokenizer? = null
 
     private fun imageSession(context: Context): OrtSession = synchronized(imageLock) {
         imageSession ?: run {
@@ -64,6 +64,28 @@ object GraphosEngine {
             val path = copyAssetVerified(app, IMAGE_MODEL)
             env.createSession(path, OrtSession.SessionOptions()).also { imageSession = it }
         }
+    }
+
+    private val textWarmUpStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * 텍스트 인코더(206MB)와 토크나이저를 백그라운드에서 미리 올린다. 사용자가 검색창을 열 때 부른다 —
+     * 에뮬레이터 실측으로 첫 벡터 검색이 3.4~4.1초(이후 약 1초)였고, 차이는 거의 이 로딩이다.
+     * 앱 시작 때 올리지 않는 이유: 메모리가 약 280MB 늘어나서, 검색을 안 하는 사용자까지 부담하게 된다.
+     * 이미 올라가 있거나 올리는 중이면 아무것도 안 한다. 검색이 먼저 시작되면 같은 락에서 기다렸다가 재사용한다.
+     */
+    fun warmUpText(context: Context) {
+        if (textSession != null && tokenizer != null) return
+        if (!textWarmUpStarted.compareAndSet(false, true)) return
+        val app = context.applicationContext
+        Thread({
+            try {
+                textSessionAndTokenizer(app)
+            } catch (e: Exception) {
+                Log.w(TAG, "text encoder warm-up failed", e)
+                textWarmUpStarted.set(false) // 다음 검색창 열 때 다시 시도
+            }
+        }, "graphos-text-warmup").start()
     }
 
     private fun textSessionAndTokenizer(context: Context): Pair<OrtSession, GraphosTokenizer> = synchronized(textLock) {
