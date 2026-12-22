@@ -52,11 +52,11 @@ object TagRepository {
     // Tier2 벡터 검색 컷오프: max(0.05, 최고점 - 0.03). 처음엔 모델 가이드 권장값(-0.09)을 넣었는데,
     // 에뮬레이터 43장에서 정답과 잡음 사이 점수 차가 보통 0.03~0.08이라 -0.09면 거의 전부 통과했다
     // ("오랑우탄 사진" 42/44장). 순위 자체는 정확해서(정답 대부분 1위) 폭만 좁혔다 — 2026-12-15.
-    // 2026-12-22: v8에서 절대 하한 0.05→0.11. tools/search_eval.py 43장 기준 정답 최저 0.141 vs 맞는 사진이
+    // 2026-12-22: v8에서 절대 하한 0.05→0.12. tools/search_eval.py 43장 기준 정답 최저 0.141 vs 맞는 사진이
     // 없는 질의(공원/고양이/생일 케이크)의 최고점 0.103 — 0.105~0.14면 대조군 평균 12.7장→0장, Top-1·컷오프
-    // 정밀도(100%) 손실 없음. S24 실사진 600장에선 0.12면 점수가 낮게 나오는 질의(1위 0.11대)가 통째로
-    // "결과 없음"이 돼서, 에뮬레이터 대조군이 여전히 0장인 범위에서 낮은 쪽인 0.11로 둠(사용자 결정).
-    private const val VECTOR_SEARCH_FLOOR = 0.11f
+    // 정밀도(100%) 손실 없음. S24 실사진 600장에선 0.11이면 맞는 사진이 없는 질의(비행기 1위 0.118,
+    // 생일 케이크 0.112)에도 결과가 나와서 0.12로 둠(팀 결정). 1위가 0.12 미만인 질의는 "결과 없음".
+    private const val VECTOR_SEARCH_FLOOR = 0.12f
     private const val VECTOR_SEARCH_RELATIVE_MARGIN = 0.03f
     private const val EMBEDDING_BYTES = GraphosEngine.EMBED_DIM * 4
 
@@ -402,7 +402,7 @@ object TagRepository {
      * 문장끼리 유사도가 0.93~0.98로 뭉개져서 ML Kit 번역을 끼웠는데, 지금 모델은 한국어 문장으로 학습돼
      * 원문을 그대로 넣는 게 맞다. 부정문은 이 모델도 이해 못 하므로("강아지 없는 사진" ≈ "강아지")
      * 호출부가 제외 표현을 걷어낸 includeText만 넘긴다.
-     * 컷오프는 max(0.11, 최고점 - 0.03)([VECTOR_SEARCH_FLOOR] 참고).
+     * 컷오프는 max(0.12, 최고점 - 0.03)([VECTOR_SEARCH_FLOOR] 참고).
      * 반환 목록은 유사도 내림차순이다 — 화면도 이 순서로 보여준다(MainActivity.runSearch).
      */
     fun vectorSearch(context: Context, queryText: String, excludeUris: Set<String> = emptySet()): List<String> {

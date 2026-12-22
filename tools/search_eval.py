@@ -28,7 +28,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--photos", required=True)
     ap.add_argument("--truth", default=str(Path(__file__).parent / "search_ground_truth.json"))
-    ap.add_argument("--floor", type=float, default=0.11)   # TagRepository.VECTOR_SEARCH_FLOOR
+    ap.add_argument("--floor", type=float, default=0.12)   # TagRepository.VECTOR_SEARCH_FLOOR
     ap.add_argument("--margin", type=float, default=0.03)  # TagRepository.VECTOR_SEARCH_RELATIVE_MARGIN
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
