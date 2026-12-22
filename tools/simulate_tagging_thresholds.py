@@ -67,7 +67,7 @@ def main():
     ap.add_argument("--ground-truth", default=str(Path(__file__).parent / "ground_truth.json"))
     ap.add_argument("--seed", default=str(ASSETS / "seed_tags.json"))
     ap.add_argument("--compare-prompts", action="store_true")
-    ap.add_argument("--current", default="0.11,0.02,4", help="상세 출력할 현재 설정 thr,margin,topk")
+    ap.add_argument("--current", default="0.115,0.035,4", help="상세 출력할 현재 설정 thr,margin,topk")
     args = ap.parse_args()
 
     gt = {k: v for k, v in json.loads(Path(args.ground_truth).read_text(encoding="utf-8")).items() if not k.startswith("_")}

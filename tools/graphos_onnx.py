@@ -6,12 +6,16 @@ Graphos 한국어 SigLIP 2(ONNX) 파이썬 공용 모듈 — 앱(GraphosEngine.k
 필요: onnxruntime>=1.23 (1.22.0은 이 모델의 8비트 MatMulNBits를 못 돌린다), numpy, Pillow
 """
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-ASSETS = ROOT / "app" / "src" / "main" / "assets" / "graphos"
+# GRAPHOS_ASSETS 환경변수로 다른 모델 폴더(예: 교체 전 모델)를 가리켜 전/후 비교를 같은 도구로 돌릴 수 있다.
+ASSETS = Path(os.environ["GRAPHOS_ASSETS"]) if os.environ.get("GRAPHOS_ASSETS") else ROOT / "app" / "src" / "main" / "assets" / "graphos"
+# 입력 해상도는 토크나이저 json의 image_size(v3=256, v8=384)를 따른다.
+IMAGE_SIZE = int(json.loads((ASSETS / "graphos_tokenizer.json").read_text(encoding="utf-8")).get("image_size", 384))
 
 
 def _check_ort():
@@ -104,7 +108,7 @@ class Graphos:
         return v / np.linalg.norm(v)
 
     def embed_image_file(self, path) -> np.ndarray:
-        """앱과 같은 전처리: EXIF 회전 → (큰 사진은 1024px 근처로 축소) → 384x384 BILINEAR(크롭 없음) → x*2/255-1."""
+        """앱과 같은 전처리: EXIF 회전 → (큰 사진은 1024px 근처로 축소) → IMAGE_SIZE(384) 정사각 BILINEAR(크롭 없음) → x*2/255-1."""
         from PIL import Image, ImageOps
         im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
         # TaggingImageLoader.calculateSampleSize와 같은 2의 거듭제곱 축소(긴 변이 1024~2047px가 되게)
@@ -113,7 +117,7 @@ class Graphos:
             s *= 2
         if s > 1:
             im = im.reduce(s)
-        im = im.resize((384, 384), Image.BILINEAR)
+        im = im.resize((IMAGE_SIZE, IMAGE_SIZE), Image.BILINEAR)
         x = (np.asarray(im, dtype=np.float32) * (2 / 255) - 1).transpose(2, 0, 1)[None]
         v = self._image_session().run(None, {"pixel_values": x})[0][0]
         return v / np.linalg.norm(v)
