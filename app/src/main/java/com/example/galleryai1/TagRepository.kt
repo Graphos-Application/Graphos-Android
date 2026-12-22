@@ -37,17 +37,26 @@ object TagRepository {
     // 정답지(tools/ground_truth.json)로 YOLO 억제·병합까지 포함한 파이프라인을 시뮬레이션해서
     // (tools/simulate_tagging_thresholds.py) 고른 값 — 0.10이면 recall은 97.6%로 기존과 같지만
     // precision이 58.6%로 떨어지고, 0.11이면 recall 95.1%/precision 65.8%(F1 최고)라 후자를 택했다.
+    // 2026-12-22: v8 Student Base-384로 바뀌면서 0.11/0.02/4 그대로면 recall 90.2%/precision 63.1%(기기 실측)로
+    // 떨어져서 같은 시뮬레이터로 다시 골랐다 → 0.115/0.035/4 = recall 95.1%/precision 60.3%(기기 실측).
+    // v8은 1위와 정답 태그 사이가 더 벌어져 마진을 넓혀야 정답이 안 잘린다. topK 3은 파이썬 시뮬에선
+    // 95.1%/63.5%였지만 기기에선 식당 사진의 '음식'(0.1201)과 '초밥'(0.1191)이 3위를 두고 뒤집혀 92.7%가
+    // 됐다 — 이런 경계 순위에 recall이 흔들리지 않게 4로 둔다(파이썬·기기 임베딩 양쪽에서 95.1%).
     private const val TOP_K_PER_PHOTO = 4
-    private const val SIMILARITY_THRESHOLD = 0.11f
+    private const val SIMILARITY_THRESHOLD = 0.115f
     // 절대 임계값만 쓰면 "1위는 확실한데 그 뒤로 애매하게 걸치는 태그들이 줄줄이 딸려오는" 문제를
     // 못 막는다(사용자가 실제로 지적한 사례). 1위 태그와 코사인 유사도 차이가 이 값보다 크게 나는
     // 후보는 임계값을 넘겨도 버린다.
-    private const val RELATIVE_MARGIN = 0.02f
+    private const val RELATIVE_MARGIN = 0.035f
     private const val VECTOR_SEARCH_TOP_K = 60
     // Tier2 벡터 검색 컷오프: max(0.05, 최고점 - 0.03). 처음엔 모델 가이드 권장값(-0.09)을 넣었는데,
     // 에뮬레이터 43장에서 정답과 잡음 사이 점수 차가 보통 0.03~0.08이라 -0.09면 거의 전부 통과했다
     // ("오랑우탄 사진" 42/44장). 순위 자체는 정확해서(정답 대부분 1위) 폭만 좁혔다 — 2026-12-15.
-    private const val VECTOR_SEARCH_FLOOR = 0.05f
+    // 2026-12-22: v8에서 절대 하한 0.05→0.12. tools/search_eval.py 43장 기준 정답 최저 0.141 vs 맞는 사진이
+    // 없는 질의(공원/고양이/생일 케이크)의 최고점 0.103 — 0.105~0.14면 대조군 평균 12.7장→0장, Top-1·컷오프
+    // 정밀도(100%) 손실 없음. S24 실사진 600장에선 0.11이면 맞는 사진이 없는 질의(비행기 1위 0.118,
+    // 생일 케이크 0.112)에도 결과가 나와서 0.12로 둠(팀 결정). 1위가 0.12 미만인 질의는 "결과 없음".
+    private const val VECTOR_SEARCH_FLOOR = 0.12f
     private const val VECTOR_SEARCH_RELATIVE_MARGIN = 0.03f
     private const val EMBEDDING_BYTES = GraphosEngine.EMBED_DIM * 4
 
@@ -100,7 +109,8 @@ object TagRepository {
     // [ensureSeeded]가 tagId를 유지한 채 제자리 UPDATE로 바꾼다(사용자 라벨/REJECTED/검색 기록 보존).
     // 2026-12-22: 13→14. Graphos v3 Base-256 → Graphos v8 Student Base-384 (iOS v8 동일 세대, 384px,
     // Master 88.085, 실앨범 정답-오답 분리 마진 +67%)로 업그레이드. 기존 사진 임베딩 자동 재분석 유도.
-    private const val TAGGING_VERSION = 14
+    // 2026-12-22: 14→15. v8에 맞춰 태깅 임계값 재선정(0.11/0.02/4 → 0.115/0.035/4).
+    private const val TAGGING_VERSION = 15
 
     // 제로샷 모델이 구체적 사물보다 훨씬 취약한 추상적 기분/상태/장면 서술어 — 사진 내용과 무관하게
     // 이것저것에 다 걸려서 자동 태깅 후보에서 아예 뺐다. 검색어 동의어 사전(SearchSynonyms)에는
@@ -161,7 +171,9 @@ object TagRepository {
         val dateAdded = existing?.dateAdded ?: System.currentTimeMillis()
         val dateModified = existing?.dateModified ?: dateAdded
 
+        val t0 = System.nanoTime()
         val bitmap = TaggingImageLoader.load(context, photoUri)
+        val tLoaded = System.nanoTime()
         if (bitmap == null) {
             // 디코딩 자체가 안 되는 사진(파일 접근 불가 등) — 재시도로 매번 실패하지 않도록 버전만 표시.
             saveAnalysis(db, existing, photoUri, dateAdded, dateModified, existing?.embedding)
@@ -172,11 +184,13 @@ object TagRepository {
         val yoloDetections: Map<String, Float>
         try {
             embedding = GraphosEngine.embedImage(context, bitmap)
+            val tEmbedded = System.nanoTime()
             // 2026-09-07: YoloEngine 추가 — MobileCLIP 제로샷은 "사람" 같은 흔한 개념에 구조적으로
             // 약해서(실기기 실측 0.14~0.17, 임계값 0.18 문턱을 못 넘음), COCO로 전용 훈련된 소형
             // 탐지기를 나란히 돌려 [COCO_TO_TAG_EN]에 있는 클래스만 보강한다. 같은 비트맵을
             // 재사용(다시 디코딩 안 함) — 아래에서 두 계층 다 끝난 뒤 한 번에 recycle().
             yoloDetections = YoloEngine.detect(context, bitmap)
+            logPerf(context) { "image load=${ms(tLoaded - t0)} embed=${ms(tEmbedded - tLoaded)} yolo=${ms(System.nanoTime() - tEmbedded)} uri=$photoUri" }
         } finally {
             bitmap.recycle()
         }
@@ -388,11 +402,24 @@ object TagRepository {
      * 문장끼리 유사도가 0.93~0.98로 뭉개져서 ML Kit 번역을 끼웠는데, 지금 모델은 한국어 문장으로 학습돼
      * 원문을 그대로 넣는 게 맞다. 부정문은 이 모델도 이해 못 하므로("강아지 없는 사진" ≈ "강아지")
      * 호출부가 제외 표현을 걷어낸 includeText만 넘긴다.
-     * 컷오프는 max(0.05, 최고점 - 0.03)([VECTOR_SEARCH_RELATIVE_MARGIN] 참고).
+     * 컷오프는 max(0.12, 최고점 - 0.03)([VECTOR_SEARCH_FLOOR] 참고).
      * 반환 목록은 유사도 내림차순이다 — 화면도 이 순서로 보여준다(MainActivity.runSearch).
      */
-    fun vectorSearch(context: Context, queryText: String, excludeUris: Set<String> = emptySet()): List<String> =
-        selectVectorResults(rankByText(context, queryText), excludeUris, VECTOR_SEARCH_FLOOR, VECTOR_SEARCH_RELATIVE_MARGIN, VECTOR_SEARCH_TOP_K)
+    fun vectorSearch(context: Context, queryText: String, excludeUris: Set<String> = emptySet()): List<String> {
+        val t0 = System.nanoTime()
+        val ranked = rankByText(context, queryText)
+        return selectVectorResults(ranked, excludeUris, VECTOR_SEARCH_FLOOR, VECTOR_SEARCH_RELATIVE_MARGIN, VECTOR_SEARCH_TOP_K)
+            .also { logPerf(context) { "vectorSearch total=${ms(System.nanoTime() - t0)} photos=${ranked.size} results=${it.size} q='$queryText'" } }
+    }
+
+    // 디버그 빌드 전용 성능 로그(logcat 태그 GraphosPerf) — 모델 교체 때 사진 1장 임베딩/검색 시간을 재려고 둔다.
+    private inline fun logPerf(context: Context, msg: () -> String) {
+        if ((context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            android.util.Log.d("GraphosPerf", msg())
+        }
+    }
+
+    private fun ms(nanos: Long) = "${nanos / 1_000_000}ms"
 
     /** [queryText] 임베딩과 모든 분석된 사진의 유사도(내림차순). 아직 재분석 안 된 구 모델(512차원) 임베딩은 건너뛴다. */
     fun rankByText(context: Context, queryText: String): List<Pair<String, Float>> {
