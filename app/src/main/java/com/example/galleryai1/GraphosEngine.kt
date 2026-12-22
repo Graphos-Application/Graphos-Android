@@ -16,14 +16,14 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * 2026-12-15: MobileCLIP(영어 전용, 512차원)을 대체하는 Graphos 커스텀 한국어 SigLIP 2 Base-256
- * (INT8 ONNX, 768차원). 한국어 사진 13.9만 장/110만 문장 쌍으로 파인튜닝된 모델이라 한국어 검색어를
- * 번역 없이 바로 넣는다(GRAPHOS_ONNX_MODEL_GUIDE.md 참고).
+ * 2026-12-22: Graphos v8 Student Base-384 (W8A32 MatMulNBits INT8 ONNX + FP16 Token Embedding, 768차원).
+ * Teacher(SO400M-384) Cross-Modal KD + Hard Negative Mining + 문서/필기 분리 학습이 완료된 v8 세대 모델로,
+ * 한국어 검색어를 번역 없이 바로 넣는다(GRAPHOS_ONNX_MODEL_GUIDE.md 참고).
  *
  * 입출력(파이썬 onnxruntime으로 확인):
- * - 이미지: `pixel_values` float32 [1,3,256,256] RGB NCHW, 전처리 pixel*(2/255)-1 → `embedding` [1,768]
+ * - 이미지: `pixel_values` float32 [1,3,384,384] RGB NCHW, 전처리 pixel*(2/255)-1 → `embedding` [1,768]
  * - 텍스트: `input_ids` int64 [1,64]([GraphosTokenizer]) → `embedding` [1,768]
- * - 두 출력 모두 L2 정규화돼 있어 유사도 = 내적. 정답 점수가 0.10~0.17 수준이라 MobileCLIP용 임계값은 못 쓴다.
+ * - 두 출력 모두 L2 정규화돼 있어 유사도 = 내적. 정답 점수가 0.12~0.20 수준이라 MobileCLIP용 임계값은 못 쓴다.
  *
  * 주의: onnxruntime 1.22.0에선 이 모델의 MatMulNBits(bits=8, block_size=128)가 x86_64에서
  * "Only 4b quantization is supported for unpacked compute"로 실패한다 — 1.23 이상 필요.
@@ -32,7 +32,7 @@ import kotlin.math.sqrt
  */
 object GraphosEngine {
     const val EMBED_DIM = 768
-    const val IMAGE_SIZE = 256
+    const val IMAGE_SIZE = 384
     private const val TAG = "GraphosEngine"
 
     private const val ASSET_DIR = "graphos"
@@ -42,8 +42,8 @@ object GraphosEngine {
 
     // Git LFS oid(= 파일 SHA-256)와 크기. 모델을 바꾸면 이 값만 바꾸면 기기에 복사된 파일도 자동 교체된다
     // (MobileCLIP 시절 "파일명에 버전을 넣어 재복사를 유도"하던 방식 대신 — 해시가 다르면 다시 복사).
-    private val IMAGE_MODEL = ModelFile(IMAGE_MODEL_ASSET, 100_453_218L, "cfe3eaec27bdd181fc078efdaa76aeaa670ad1bee3564f5f4a474aa937a7c807")
-    private val TEXT_MODEL = ModelFile(TEXT_MODEL_ASSET, 216_460_895L, "5095ce771bff2d36d8291afff6b2a63a37d8e5e235f906e66fc5ff5223a69bb3")
+    private val IMAGE_MODEL = ModelFile(IMAGE_MODEL_ASSET, 101_465_043L, "1935f2f200e5222a32b118a0266ca733d0b7eb0bb9fe7bb56401754a7df25f00")
+    private val TEXT_MODEL = ModelFile(TEXT_MODEL_ASSET, 216_541_363L, "cf84d58c73c2012c7cac4f633717bd6d52e55d317a3261c475d4acb736e4acc7")
 
     private data class ModelFile(val asset: String, val size: Long, val sha256: String)
 

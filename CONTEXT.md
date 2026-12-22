@@ -7,13 +7,13 @@
 - Kotlin, XML 레이아웃, minSdk 26 / target 37, 패키지 `com.example.galleryai1`
 - 빌드: PowerShell에서 `JAVA_HOME=D:\AndroidStudio\jbr` 후 `gradlew.bat` (Git Bash로 gradlew 직접 실행 금지)
 - 태깅: `TagRepository.analyzePhotoBlocking()` = **Graphos 한국어 SigLIP 2**(제로샷, `GraphosEngine`) + YOLO11n(COCO) 하이브리드
-  - 모델: `app/src/main/assets/graphos/`(이미지 96MB·텍스트 206MB INT8 ONNX, Git LFS, APK 무압축) + `graphos_tokenizer.json`(→ `GraphosTokenizer.kt`, iOS와 같은 BPE)
+  - 모델: `app/src/main/assets/graphos/`(v8 Student Base-384: 이미지 96.8MB·텍스트 206.5MB W8A32 INT8 ONNX, 384×384, Git LFS, APK 무압축) + `graphos_tokenizer.json`(→ `GraphosTokenizer.kt`, iOS v8과 같은 BPE)
   - 임베딩 768차원, 유사도 = 내적. 정답 점수가 0.10~0.17대라 임계값이 MobileCLIP과 완전히 다름
   - 제로샷 태깅: 절대 0.11 / 1위 대비 마진 0.02 / 사진당 최대 4개(`tools/simulate_tagging_thresholds.py`로 결정)
   - 태그 임베딩 = normalize(embed(한국어 태그명) + embed(영문명)) — 씨앗은 `tools/generate_graphos_seed_embeddings.py`로 `assets/graphos/seed_tags.json` 재생성
   - 첫 실행 때 모델을 filesDir/graphos로 복사하며 SHA-256 검증(`GraphosEngine.copyAssetVerified`), 모델 교체 시 해시 상수만 바꾸면 재복사
   - onnxruntime **1.23.2 이상 필수**(1.22.0은 8비트 MatMulNBits를 x86_64에서 실패)
-  - **태깅 모델 교체 지점**: `GraphosEngine` + `TAGGING_VERSION`(현재 13, 올리면 전체 자동 재분석)
+  - **태깅 모델 교체 지점**: `GraphosEngine` + `TAGGING_VERSION`(현재 14, 올리면 전체 자동 재분석)
   - 모델 교체 시 태그 임베딩은 `ensureSeeded()`가 tagId를 유지한 채 UPDATE(사용자 라벨/REJECTED 보존), 차원이 다른 구 임베딩은 비교에서 건너뜀
   - 텍스트 인코더는 검색창을 열 때(`enterSearchMode`) 백그라운드로 미리 로드(`GraphosEngine.warmUpText`) — 첫 벡터 검색 3.4~4.1초 → 0.9초, 메모리 약 +280MB라 앱 시작 때는 안 올림
   - Tier2 벡터검색(`vectorSearch`)은 한국어 원문을 번역 없이 임베딩, 컷오프 max(0.05, 최고점−0.03), 결과는 **유사도순** 표시(Tier1/제외 전용은 날짜순)
@@ -24,7 +24,7 @@
   - `photo_album`의 기존 행은 반드시 `updateAnalysis()`(UPDATE)로 갱신. REPLACE upsert는 CASCADE로 USER/REJECTED 라벨을 지움
 
 ## 모델 교체 절차 (SigLIP 2 계열, 입출력 스펙이 같을 때)
-현재 모델: tokenizer `model_version` = `graphos_speed_base256_pruned_fp16`(109e905). 정확도 쪽 모델로 교체 예정(대기 중).
+현재 모델: tokenizer `model_version` = `graphos_v8_student_base384_pruned_fp16`(2026-12-22 v8 업그레이드 완료, iOS v8 동일 세대).
 1. `app/src/main/assets/graphos/`의 onnx 2개(+토크나이저가 바뀌면 json) 교체 — LFS로 커밋
 2. `GraphosEngine`의 `IMAGE_MODEL`/`TEXT_MODEL` 크기·SHA-256 상수 갱신(`sha256sum`, `git lfs ls-files -l`) — 안 바꾸면 첫 실행 때 검증 실패로 멈춤(의도된 동작)
 3. `python tools/generate_graphos_seed_embeddings.py` — 씨앗 태그 임베딩 재생성

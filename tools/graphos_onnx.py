@@ -104,7 +104,7 @@ class Graphos:
         return v / np.linalg.norm(v)
 
     def embed_image_file(self, path) -> np.ndarray:
-        """앱과 같은 전처리: EXIF 회전 → (큰 사진은 1024px 근처로 축소) → 256x256 BILINEAR(크롭 없음) → x*2/255-1."""
+        """앱과 같은 전처리: EXIF 회전 → (큰 사진은 1024px 근처로 축소) → 384x384 BILINEAR(크롭 없음) → x*2/255-1."""
         from PIL import Image, ImageOps
         im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
         # TaggingImageLoader.calculateSampleSize와 같은 2의 거듭제곱 축소(긴 변이 1024~2047px가 되게)
@@ -113,7 +113,7 @@ class Graphos:
             s *= 2
         if s > 1:
             im = im.reduce(s)
-        im = im.resize((256, 256), Image.BILINEAR)
+        im = im.resize((384, 384), Image.BILINEAR)
         x = (np.asarray(im, dtype=np.float32) * (2 / 255) - 1).transpose(2, 0, 1)[None]
         v = self._image_session().run(None, {"pixel_values": x})[0][0]
         return v / np.linalg.norm(v)

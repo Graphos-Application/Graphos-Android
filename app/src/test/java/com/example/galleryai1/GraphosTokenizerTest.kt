@@ -33,14 +33,14 @@ class GraphosTokenizerTest {
         assertArrayEquals("tokens of '$text': ${ids.take(expectedPrefix.size + 2)}", expected, ids)
     }
 
-    @Test fun `강아지`() = assertTokens("강아지", listOf(80329, 80166, 80147, 1))
-    @Test fun `바닷가에서 노는 강아지`() = assertTokens("바닷가에서 노는 강아지", listOf(80257, 81060, 80151, 19585, 49184, 80148, 66387, 80166, 80147, 1))
-    @Test fun `영수증 사진`() = assertTokens("영수증 사진", listOf(80228, 80168, 80428, 52471, 1))
-    @Test fun `영문 문장 - 대소문자 유지`() = assertTokens("A dog on the beach", listOf(80085, 5333, 547, 511, 7428, 1))
-    @Test fun `커피 한 잔`() = assertTokens("커피 한 잔", listOf(80404, 80325, 29413, 80054, 80683, 1))
-    @Test fun `이모지는 UTF-8 바이트 토큰으로 폴백`() = assertTokens("🐶 귀여워", listOf(395, 314, 299, 337, 74687, 80201, 80414, 1))
+    @Test fun `강아지`() = assertTokens("강아지", listOf(80369, 80206, 80187, 1))
+    @Test fun `바닷가에서 노는 강아지`() = assertTokens("바닷가에서 노는 강아지", listOf(80297, 81100, 80191, 19585, 49184, 80188, 66387, 80206, 80187, 1))
+    @Test fun `영수증 사진`() = assertTokens("영수증 사진", listOf(80268, 80208, 80468, 52471, 1))
+    @Test fun `영문 문장 - 대소문자 유지`() = assertTokens("A dog on the beach", listOf(80125, 5333, 547, 511, 7428, 1))
+    @Test fun `커피 한 잔`() = assertTokens("커피 한 잔", listOf(80444, 80365, 29413, 80094, 80723, 1))
+    @Test fun `이모지는 UTF-8 바이트 토큰으로 폴백`() = assertTokens("🐶 귀여워", listOf(395, 314, 299, 337, 74720, 80241, 80454, 1))
 
-    @Test fun `앞뒤 공백은 trim`() = assertTokens("  강아지 ", listOf(80329, 80166, 80147, 1))
+    @Test fun `앞뒤 공백은 trim`() = assertTokens("  강아지 ", listOf(80369, 80206, 80187, 1))
 
     @Test fun `빈 문자열은 eos 다음 전부 pad`() {
         assertTokens("", listOf(1))

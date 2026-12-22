@@ -98,7 +98,9 @@ object TagRepository {
     // 2026-12-15: 12→13. 태깅/검색 모델을 MobileCLIP(512차원) → Graphos 한국어 SigLIP 2(768차원)로
     // 교체([GraphosEngine]). 사진 임베딩 차원 자체가 바뀌므로 전부 다시 분석해야 한다. 태그 임베딩은
     // [ensureSeeded]가 tagId를 유지한 채 제자리 UPDATE로 바꾼다(사용자 라벨/REJECTED/검색 기록 보존).
-    private const val TAGGING_VERSION = 13
+    // 2026-12-22: 13→14. Graphos v3 Base-256 → Graphos v8 Student Base-384 (iOS v8 동일 세대, 384px,
+    // Master 88.085, 실앨범 정답-오답 분리 마진 +67%)로 업그레이드. 기존 사진 임베딩 자동 재분석 유도.
+    private const val TAGGING_VERSION = 14
 
     // 제로샷 모델이 구체적 사물보다 훨씬 취약한 추상적 기분/상태/장면 서술어 — 사진 내용과 무관하게
     // 이것저것에 다 걸려서 자동 태깅 후보에서 아예 뺐다. 검색어 동의어 사전(SearchSynonyms)에는
